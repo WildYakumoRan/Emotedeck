@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EmoteDeck · 九组表情</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1119;color:#eaf1f8;font:15px system-ui,"Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1380px;padding:0 3.5vw;margin:auto}header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:20px 0 17px;justify-content:space-between}h1{font-size:21px;font-weight:600;margin:0}h1 strong{letter-spacing:.06em;color:#ffe15d;font-weight:780;margin-right:17px;font-size:21px}
+button,select{font:inherit;cursor:pointer;border:1px solid #394855;color:#eaf1f8;background:#1a2632;padding:7px 15px;border-radius:4px}button:hover,select:hover,button:focus-visible{border-color:#ffe15d}
+#toggle,.current{background:#ffe15d;color:#141820;font-weight:650;border-color:transparent}
+#gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{position:relative;height:clamp(191px,calc((100vh - 158px)/3),345px);background:radial-gradient(ellipse at 51% 69%,#2a3e50,#182330 69%,#17202c);border:1px solid #2b3949;padding:0;overflow:hidden;text-align:left;cursor:zoom-in}
+canvas{width:100%;height:100%;display:block;pointer-events:none}
+.title{position:absolute;top:13px;left:15px;font-size:17px;font-weight:600;text-shadow:0 1px 5px #0a1018}
+.title b{font:500 14px monospace;color:#ffe15d;display:block;margin-bottom:3px}
+.duration{position:absolute;right:14px;top:13px;color:#a9bed0;font:13px monospace}
+.progress{height:2px;background:#ffe15d;position:absolute;left:0;bottom:0}
+#gallery.solo{grid-template-columns:1fr}#gallery.solo .tile{height:calc(100vh - 140px);cursor:zoom-out}
+footer{padding:14px 0 18px;color:#adbdce;font-size:13px;justify-content:space-between}
+#angle{width:120px;accent-color:#ffe15d}nav label{display:flex;align-items:center;gap:5px}#back{color:#ffe15d}
+@media(max-width:840px){#gallery{grid-template-columns:repeat(2,1fr)}header{gap:14px}.tile{height:230px}}
+@media(max-width:560px){#gallery{grid-template-columns:1fr}.tile{height:280px}h1 strong{font-size:18px}}
+</style>
+<main><header><h1><strong>EMOTEDECK</strong>表情预览</h1>
+<nav><button id="back" hidden>查看全部</button><label>视角 <input type="range" id="angle" min="-180" max="180" value="12"></label>
+<button id="front">正面</button><button id="side">侧面</button>
+<select id="rate" aria-label="速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select>
+<button id="toggle">暂停</button></nav></header>
+<div id="gallery"></div><footer><span>点击画面放大或返回　·　空格播放或暂停　·　← → 逐帧</span>
+<span>成品包骨架回放　/　40 帧每秒　/　黄色为右臂</span></footer></main>
+<script>
+'use strict';
+const [names,clips]=/*DATA*/;
+const $=id=>document.getElementById(id);
+let play=true,time=0,stamp=0,focus=-1,redraw=true;
+const starts=[.87,.71,1.54,.72,1.46,1.25,1.32,1.35,1.92];
+function zoom(i){
+ focus=i===focus?-1:i;
+ $('gallery').classList.toggle('solo',focus>=0);
+ tiles.forEach((t,j)=>t.el.hidden=focus>=0&&focus!==j);
+ $('back').hidden=focus<0;redraw=true;
+}
+const tiles=clips.map(([name,length,frames],i)=>{
+ const el=document.createElement('button');
+ el.className='tile';el.innerHTML='<canvas></canvas><span class="title"><b></b></span><span class="duration"></span><span class="progress"></span>';
+ el.querySelector('b').textContent=String(i+1).padStart(2,'0');
+ el.querySelector('.title').append(name);
+ el.querySelector('.duration').textContent=length.toFixed(2)+' s';
+ el.onclick=()=>zoom(i);
+ $('gallery').append(el);
+ return {el,length,frames,start:starts[i],progress:el.querySelector('.progress'),cv:el.querySelector('canvas')};
+});
+const colors={body:['#8da3b7','#eff6ff','#7990a2'],dark:['#202f40','#465e73','#192839'],r:['#d79320','#ffe782','#e5a320'],l:['#2ca5b6','#93ecfa','#39aec6']};
+function render(tile){
+ const {el,frames,cv,length}=tile;
+ if(el.hidden)return;
+ const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio||1,2);
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+ const t=(((time+tile.start)%length)+length)%length/length;
+ tile.progress.style.width=(100*t)+'%';
+ const k=t*(frames.length-1),j=Math.floor(k),a=frames[j],b=frames[j+1]||a;
+ const angle=$('angle').value*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
+ const s=Math.min(h/1460,w/2110),p={},items=[];
+ for(let i=0;i<names.length;i++){
+  const [x,y,z]=a[i].map((v,u)=>v+(b[i][u]-v)*(k-j));
+  const dep=y*cos+x*sin;
+  p[names[i]]=[w/2+s*(y*sin-x*cos),h*.965-s*(z-dep*.055),dep];
+ }
+ function seg(a,b,width,palette,delta=0){
+   let [x,y,dep]=a,[X,Y,D]=b;
+   const radius=width*s*.5,scale=radius/Math.max(.01,Math.hypot(X-x,Y-y));
+   let dx=(Y-y)*scale,dy=(x-X)*scale;
+   items.push([(dep+D)/2+delta,()=>{
+    let g=c.createLinearGradient(x-dx,y-dy,x+dx,y+dy);
+    const col=colors[palette];
+    g.addColorStop(0,col[0]);g.addColorStop(.65,col[1]);g.addColorStop(1,col[2]);
+    c.strokeStyle=g;c.lineWidth=radius*2;c.lineCap='round';
+    c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();
+   }])
+ }
+ const mix=(a,b,v)=>a.map((n,i)=>n+(b[i]-n)*v);
+ seg(p.hips,p.spine2,230,'dark',-60);seg(mix(p.spine2,p.chest,.42),p.chest,310,'body',15);
+ seg(p.chest,p.neck,125,'dark',-52);seg(p.l_shoulder,p.r_shoulder,127,'body',-15);
+ const face=mix(p.head,p.look,.8);
+ seg(mix(p.neck,p.head,.86),mix(p.neck,p.head,1.18),215,'body',6);
+ const viz=[65*s*cos,-65*s*sin*.055,65*sin];
+ seg(face.map((n,i)=>n-viz[i]),face.map((n,i)=>n+viz[i]),59,'dark',5);
+ for(const side of ['l','r']){
+  const bone=n=>p[side+'_'+n],sh=bone('shoulder'),el=bone('elbow'),hand=bone('hand');
+  seg(sh,mix(sh,el,.61),115,side);
+  seg(mix(sh,el,.64),el,85,'dark');seg(el,mix(el,hand,.28),83,'dark');
+  seg(mix(el,hand,.27),mix(el,hand,.89),97,side);
+  seg(hand,bone('middle_finger1'),63,side);
+  for(const f of ['index','middle','ring','pinky','thumb']){
+   const q=[hand,...[1,2,3].map(m=>bone(f+'_finger'+m))];
+   seg(q[0],q[1],f==='thumb'?29:30,side);
+   seg(q[1],q[2],21,side);seg(q[2],mix(q[2],q[3],1.5),17,side);
+  }
+ }
+ items.sort((a,b)=>a[0]-b[0]);for(const [,draw]of items)draw();
+ const fade=c.createLinearGradient(0,h*.8,0,h);fade.addColorStop(0,'#14233100');fade.addColorStop(1,'#142331fa');
+ c.fillStyle=fade;c.fillRect(0,h*.8,w,h*.2);
+}
+function frame(ms){
+ if(!stamp)stamp=ms;
+ if(play&&ms-stamp>=23){time+=Math.min(.12,(ms-stamp)*.001)*Number($('rate').value);stamp=ms;redraw=true}
+ if(redraw){tiles.forEach(render);redraw=false}
+ requestAnimationFrame(frame)
+}
+function toggle(){play=!play;stamp=0;$('toggle').textContent=play?'暂停':'播放'}
+$('toggle').onclick=toggle;$('back').onclick=()=>zoom(-1);
+$('front').onclick=()=>{$('angle').value=0;redraw=true};
+$('side').onclick=()=>{$('angle').value=90;redraw=true};
+$('angle').oninput=()=>redraw=true;window.onresize=()=>redraw=true;
+window.onkeydown=e=>{
+ if(e.key==='Escape')zoom(-1);
+ if(e.target.matches('input,select'))return;
+ if(e.code==='Space'){e.preventDefault();toggle()}
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault();if(play)toggle();
+  time+=(e.key==='ArrowLeft'?-1:1)/40;redraw=true
+ }
+};
+requestAnimationFrame(frame)
+</script></html>
