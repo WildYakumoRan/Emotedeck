@@ -2,7 +2,7 @@
 
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
-作者 / Author **[AUTHOR_NAME]** · [原始发布页 / Original release]([ORIGINAL_RELEASE_URL]) · [问题反馈 / Support]([SUPPORT_URL])
+作者 / Author **野生八云蓝/WildYakumoRan** · [原始发布页 / Original release](https://github.com/WildYakumoRan/Emotedeck/edit/main/README.md) 
 
 [中文](#中文) · [English](#english) · [动捕来源 / Motion capture credits](#credits)
 
@@ -36,7 +36,7 @@
 
 ### 转载
 
-允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[AUTHOR_NAME]**，提供可点击的原始发布链接 **[ORIGINAL_RELEASE_URL]**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
+允许搬运到 **AyakaMods**。请在发布页显著注明作者 **野生八云蓝/WildYakumoRan**，提供可点击的原始发布链接`https://github.com/WildYakumoRan/Emotedeck/edit/main/README.md`，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
 
 ## English
 
@@ -68,12 +68,13 @@ Defaults in order are Wave, Clap, Heart, Shrug, Cheer, Curtsy, Facepalm, Beckon 
 
 ### Redistribution
 
-Reposting on **AyakaMods** is permitted with prominent author credit **[AUTHOR_NAME]** and a clickable link to **[ORIGINAL_RELEASE_URL]**. Keep this README, motion capture credits and third-party notices. Identify the editor and changes for modified releases.
+Reposting on **AyakaMods** is permitted with prominent author credit **WildYakumoRan** and a clickable link to **https://github.com/WildYakumoRan/Emotedeck/edit/main/README.md**. Keep this README, motion capture credits and third-party notices. Identify the editor and changes for modified releases.
 
 <a id="credits"></a>
 ## 动捕来源与技术署名 / Motion capture credits
 
 - **[SkyHop Motion Lab]([SKYHOP_SOURCE_URL]) — [SKYHOP_AUTHOR]**。EmoteDeck 复用其动作编辑器、骨架重定向和单目动捕流程。EmoteDeck adapts its editor, rig retargeting and single-camera capture pipeline.
+- SkyHop还没做好呢，等MDL更新，别急，所以链接当然是个棍母
 - **Google MediaPipe 0.10.35** · [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python) · [BlazePose, Bazarevsky et al.](https://arxiv.org/abs/2006.10204) · [Full model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task). 单人 33 点姿态估计，使用随包的 pose_landmarker_full.task。The bundled model estimates 33 body landmarks for one person.
 - [HybrIK, Li et al.](https://arxiv.org/abs/2011.14672) 提供方向与扭转分离的思路，SkyHop 使用几何约束求关节旋转。HybrIK inspired the swing–twist decomposition. SkyHop solves rotations with geometric constraints.
 - [One Euro Filter, Casiez, Roussel & Vogel](https://gery.casiez.net/1euro/) 提供自适应平滑方法。The capture pipeline adapts this speed-sensitive filter to smooth motion.
