@@ -41,7 +41,18 @@ def ease(t, a, b):
     if b <= a:
         return float(t >= b)
     u = min(1.0, max(0.0, (t - a) / (b - a)))
-    return u * u * (3 - 2 * u)
+    return u * u * u * (u * (u * 6 - 15) + 10)
+
+
+def rise_progress(u, ramp=.10):
+    """Quadratic ease-out rise, with a short smooth acceleration at the bottom."""
+    if u <= 0.:
+        return 0.
+    if u >= 1.:
+        return 1.
+    if u <= ramp:
+        return u * u / ramp
+    return 1. - (1. - u) ** 2 / (1. - ramp)
 
 
 def rest_pole(side):
@@ -56,7 +67,7 @@ def rest_pole(side):
 
 
 REST_POLE = {s: rest_pole(s) for s in 'lr'}
-OPEN_POLE = {'l': np.array([-0.42, 1.0, -0.02]), 'r': np.array([0.24, 1.0, -0.02])}
+KNEE_FORWARD = {'l': np.array([0., 1., 0.]), 'r': np.array([0., 1., 0.])}
 LEG_LENGTH = {s: (np.linalg.norm(position(s + '_knee') - position(s + '_thigh')),
                   np.linalg.norm(position(s + '_foot') - position(s + '_knee'))) for s in 'lr'}
 
@@ -129,16 +140,6 @@ def fk(offsets):
     return {bone['name']: world[bone['index']] for bone in lab.rest_bones()}
 
 
-def align(a, b):
-    a = a / np.linalg.norm(a)
-    b = b / np.linalg.norm(b)
-    cross = np.cross(a, b)
-    size = np.linalg.norm(cross)
-    if size < 1e-9:
-        return R.identity() if np.dot(a, b) > 0 else R.from_rotvec(np.pi * np.array([1., 0., 0.]))
-    return R.from_rotvec(cross / size * math.atan2(size, np.dot(a, b)))
-
-
 def hand_twist(quaternion):
     """The rig gives the wrist twist bone 60% of the hand's local X twist."""
     q = np.array(quaternion, dtype=float)
@@ -155,120 +156,173 @@ def hand_twist(quaternion):
 
 def build():
     duration = 3.0
-    times = np.round(np.linspace(0, duration, round(duration * 30) + 1), 6)
     wave = next(a for a in json.loads((ROOT / 'defaults.json').read_bytes()) if a['id'] == 'wave')
     idle = {name: keys[0]['q'] for name, keys in wave['tracks'].items()}
     idle_quats = {name: R.from_quat(q) for name, q in idle.items()}
 
-    p_ball_local = rotation('r_foot').T @ (position('r_ball') - position('r_foot'))
     r_foot_rest = rotation('r_foot')
-    r_ball_rest = rotation('r_ball')
-    right_ball = position('r_ball').copy()
-    target_ball = np.array([0.050, -0.120, 0.0081])
+    r_foot_rest_q = R.from_matrix(r_foot_rest)
+    r_toe_rest = position('r_toe').copy()
+    foot_to_toe = r_foot_rest.T @ (position('r_toe') - position('r_foot'))
+    left_heel = np.array([position('l_foot')[0], position('l_foot')[1] - .06, lab.GROUND_PLANE])
+    plant_toe = left_heel + .18 * np.array([1., -1., 0.]) / math.sqrt(2.)
+    plant_toe[2] = position('r_toe')[2]
+    pre_foot_q = R.from_euler('x', -10., degrees=True) * r_foot_rest_q
+    plant_foot_q = (R.from_euler('z', -35., degrees=True) *
+                    R.from_euler('x', -55., degrees=True) * r_foot_rest_q)
     idle_world = fk(idle)
+    # Keep the four fingers together, keeping the relaxed finger curl from idle
+    # while dropping the wave's spread component.
+    for side in 'lr':
+        for finger in ('index', 'middle', 'ring', 'pinky'):
+            for joint in (1, 2, 3):
+                name = f'{side}_{finger}_finger{joint}'
+                rest = local_rest_rotation(name).as_matrix()
+                final_idle = rest @ R.from_quat(idle[name]).as_matrix()
+                # ZYX: Z is the wave's abduction, Y is the natural finger curl.
+                flex = R.from_euler('y', R.from_matrix(final_idle).as_euler('ZYX', degrees=True)[1],
+                                    degrees=True)
+                idle[name] = (local_rest_rotation(name).inv() * flex).as_quat().tolist()
 
-    arm_open = {'l': np.array([-0.55, 0.10, 1.20]), 'r': np.array([0.55, 0.10, 1.20])}
-    arm_pole_open = {'l': np.array([-0.20, -0.30, -1.0]), 'r': np.array([0.20, -0.30, -1.0])}
+    # The blue reference is the client's left-elbow key at 1.296 s: the upper
+    # arm is still idle, the forearm points out to the side and naturally
+    # forward.  Mirror the same relative elbow rotation to the right arm.
+    blue_elbow = np.array([-0.2360661536265828, -0.5476771953112042,
+                           -0.08838444506730553, 0.7978161760193562])
+    blue_elbow = R.from_quat(blue_elbow / np.linalg.norm(blue_elbow))
+    reflection = np.diag([-1., 1., 1.])
+    elbow_world = {}
+    elbow_target = {}
+    for side in 'lr':
+        shoulder, elbow = side + '_shoulder', side + '_elbow'
+        shoulder_idle = R.from_matrix(idle_world[shoulder][0])
+        elbow_idle = R.from_matrix(idle_world[elbow][0])
+        if side == 'l':
+            elbow_world[side] = shoulder_idle * local_rest_rotation(elbow) * blue_elbow
+            elbow_target[side] = blue_elbow.as_quat()
+        else:
+            relative = elbow_world['l'] * R.from_matrix(idle_world['l_elbow'][0]).inv()
+            mirrored = R.from_matrix(reflection @ relative.as_matrix() @ reflection)
+            elbow_world[side] = mirrored * elbow_idle
+            elbow_target[side] = (local_rest_rotation(elbow).inv() *
+                                  (shoulder_idle.inv() * elbow_world[side])).as_quat()
+
+    arm_target = {}
+    up = np.array([0., 0., 1.])
+    for side in 'lr':
+        elbow, hand = side + '_elbow', side + '_hand'
+        elbow_idle = R.from_matrix(idle_world[elbow][0])
+        fore_idle = np.array(idle_world[hand][1]) - np.array(idle_world[elbow][1])
+        forearm_open = (elbow_world[side] * elbow_idle.inv()).apply(fore_idle)
+        finger_dir = forearm_open.copy()
+        finger_dir[2] = 0.
+        finger_dir /= np.linalg.norm(finger_dir)
+        hand_flat = R.from_matrix(np.column_stack((finger_dir, np.cross(up, finger_dir), up)))
+        hand_local = elbow_world[side].inv() * hand_flat
+        hand_delta = local_rest_rotation(hand).inv() * hand_local
+        arm_target[side] = {'elbow': elbow_target[side], 'hand': hand_delta.as_quat()}
+
+    # The previous cut had its lowest point at 1.575 s and finished rising at
+    # 2.30 s.  Stretch that recovery by 1/0.85 while keeping the same total
+    # length, so the rise is exactly 0.85x its former average speed.
+    old_peak, old_rise_end, old_duration = 1.575, 2.30, 3.0
+    recovery_rate = .85
+    peak = old_duration - (old_duration - old_peak) / recovery_rate
+    rise_end = peak + (old_rise_end - old_peak) / recovery_rate
+
+    def recovered(old_t):
+        return peak + (old_t - old_peak) / recovery_rate
+
+    def depth_at(t):
+        if t <= .10:
+            return 0.
+        if t < peak:
+            u = (t - .10) / (peak - .10)
+            return .5 - .5 * math.cos(math.pi * u)
+        if t < rise_end:
+            u = (t - peak) / (rise_end - peak)
+            return 1. - rise_progress(u)
+        return 0.
+
+    lean_shares = {'spine1': 2.0, 'spine2': 1.5, 'chest': 1.5}
+    lean_axes = {
+        name: R.from_matrix(rotation(name)).inv().apply(np.array([-1., 0., 0.]))
+        for name in lean_shares
+    }
+    critical = [.10, 1.10, 1.22, peak, rise_end,
+                recovered(1.55), recovered(1.95), recovered(2.30),
+                recovered(2.55), recovered(2.70), recovered(2.92)]
+    times = np.unique(np.round(np.concatenate([
+        np.linspace(0, duration, round(duration * 30) + 1), critical]), 6))
 
     def arm_pose(side, weight):
-        shoulder, elbow, hand, twist = (side + n for n in ('_shoulder', '_elbow', '_hand', '_hand_twist'))
-        S = idle_world[shoulder][1]
-        E0 = idle_world[elbow][1]
-        W0 = idle_world[hand][1]
-        L1 = np.linalg.norm(E0 - S)
-        L2 = np.linalg.norm(W0 - E0)
-        Qs0 = R.from_matrix(idle_world[shoulder][0])
-        Qe0 = R.from_matrix(idle_world[elbow][0])
-        Qh0 = R.from_matrix(idle_world[hand][0])
-        W = W0 + weight * (arm_open[side] - W0)
-        outward = np.array([-1., 0., 0.]) if side == 'l' else np.array([1., 0., 0.])
-        up = np.array([0., 0., 1.])
-        Qh_open = R.from_matrix(np.column_stack((outward, np.cross(up, outward), up)))
-        Qh = Slerp([0., 1.], R.concatenate([Qh0, Qh_open]))(weight)
-        d = W - S
-        distance = float(np.linalg.norm(d))
-        reachable = abs(L1 - L2) + 1e-5 < distance < L1 + L2 - 1e-5
-        d /= distance
-        along = (L1 * L1 - L2 * L2 + distance * distance) / (2 * distance)
-        height = math.sqrt(max(0., L1 * L1 - along * along))
-        pole = E0 - (S + along * d)
-        pole /= np.linalg.norm(pole)
-        pole = pole * (1 - weight) + arm_pole_open[side] * weight
-        pole -= d * np.dot(pole, d)
-        pole /= np.linalg.norm(pole)
-        E = S + along * d + height * pole
-        Qs = align(E0 - S, E - S) * Qs0
-        Qe = align(W0 - E0, W - E) * Qe0
-        parent = next(b['name'] for b in lab.rest_bones() if b['index'] == BONES[shoulder]['parent'])
-        Qparent = R.from_matrix(idle_world[parent][0])
-        d_shoulder = local_rest_rotation(shoulder).inv() * (Qparent.inv() * Qs)
-        d_elbow = local_rest_rotation(elbow).inv() * (Qs.inv() * Qe)
-        d_hand = local_rest_rotation(hand).inv() * (Qe.inv() * Qh)
-        return {
-            shoulder: d_shoulder.as_quat(),
-            elbow: d_elbow.as_quat(),
-            hand: d_hand.as_quat(),
-            twist: hand_twist(d_hand.as_quat()),
-        }, reachable
+        elbow, hand, twist = (side + n for n in ('_elbow', '_hand', '_hand_twist'))
+        elbow_q = Slerp([0., 1.], R.concatenate([
+            R.from_quat(idle[elbow]), R.from_quat(arm_target[side]['elbow'])]))(weight)
+        hand_q = Slerp([0., 1.], R.concatenate([
+            R.from_quat(idle[hand]), R.from_quat(arm_target[side]['hand'])]))(weight)
+        return {elbow: elbow_q.as_quat(), hand: hand_q.as_quat(),
+                twist: hand_twist(hand_q.as_quat())}
 
     rotations = {name: [] for name in (
-        'l_thigh', 'l_knee', 'l_foot', 'r_thigh', 'r_knee', 'r_foot', 'r_ball', 'neck', 'head',
-        'l_shoulder', 'l_elbow', 'l_hand', 'l_hand_twist', 'r_shoulder', 'r_elbow', 'r_hand', 'r_hand_twist')}
+        'l_thigh', 'l_knee', 'l_foot', 'r_thigh', 'r_knee', 'r_foot', 'neck', 'head',
+        'spine1', 'spine2', 'chest',
+        'l_elbow', 'l_hand', 'l_hand_twist', 'r_elbow', 'r_hand', 'r_hand_twist')}
     shifts = []
     reach_failures = []
     for t in times:
-        weight = ease(t, 0.05, 0.32) * (1 - ease(t, 2.25, 2.62))
-        depth = ease(t, 0.30, 0.95) * (1 - ease(t, 1.90, 2.50))
-        out = ease(t, 0.20, 0.80)
-        back = ease(t, 2.00, 2.55)
+        weight = ease(t, 0.05, 0.55) * (1 - ease(t, recovered(2.30), recovered(2.92)))
+        depth = depth_at(t)
+        roll = ease(t, 0.02, 0.42) * (1 - ease(t, recovered(2.30), recovered(2.92)))
+        out = ease(t, 0.10, 1.10)
+        back = ease(t, recovered(1.95), recovered(2.70))
         placement = out - back
-        lift = 0.055 * (math.sin(math.pi * out) + (math.sin(math.pi * back) if back > 0 else 0))
-        shift = np.array([-0.045 * weight, -0.025 * weight, -0.18 * depth])
+        lift = 0.04 * (math.sin(math.pi * out) + (math.sin(math.pi * back) if back > 0 else 0))
+        shift = np.array([-0.17 * weight, -0.03 * weight, -0.15 * depth])
+        activity = 1 - (1 - weight) * (1 - depth) * (1 - placement) * (1 - roll)
+        left_pole = REST_POLE['l'] * (1 - activity) + KNEE_FORWARD['l'] * activity
+        left_pole /= np.linalg.norm(left_pole)
+        right_pole = REST_POLE['r'] * (1 - activity) + KNEE_FORWARD['r'] * activity
+        right_pole /= np.linalg.norm(right_pole)
         shifts.append(shift)
 
-        # Left leg stays planted; the foot only turns out a little.
-        left_q = R.from_euler('z', 6.0 * depth, degrees=True) * R.from_matrix(rotation('l_foot'))
-        left_pole = REST_POLE['l'] * (1 - depth) + OPEN_POLE['l'] * depth
-        left_pole /= np.linalg.norm(left_pole)
+        # Left foot is fixed flat; the supporting leg bends toward the front.
         left_result, left_ok = leg('l', position('l_thigh') + shift, position('l_foot'),
-                                   left_q.as_matrix(), left_pole)
+                                   rotation('l_foot'), left_pole)
 
-        # Right foot settles just right of the centerline, ball planted, heel raised.
-        yaw = -25.0 * placement
-        pitch = -25.0 * placement
-        right_q = R.from_euler('z', yaw, degrees=True) * R.from_euler('x', pitch, degrees=True) * R.from_matrix(r_foot_rest)
-        ball_target = right_ball + placement * (target_ball - right_ball) + np.array([0, 0, lift])
-        ankle_target = ball_target - right_q.apply(p_ball_local)
-        right_pole = REST_POLE['r'] * (1 - depth) + OPEN_POLE['r'] * depth
-        right_pole /= np.linalg.norm(right_pole)
-        ball_q = R.from_euler('z', yaw, degrees=True) * R.from_matrix(r_ball_rest)
+        # The right toe touches 45 degrees to the right behind the left heel.
+        right_base = Slerp([0., 1.], R.concatenate([r_foot_rest_q, pre_foot_q]))(roll)
+        right_q = Slerp([0., 1.], R.concatenate([right_base, plant_foot_q]))(placement)
+        toe_target = r_toe_rest + placement * (plant_toe - r_toe_rest) + np.array([0, 0, lift])
+        ankle_target = toe_target - right_q.apply(foot_to_toe)
         right_result, right_ok = leg('r', position('r_thigh') + shift, ankle_target,
-                                     right_q.as_matrix(), right_pole, ball_q.as_matrix())
+                                     right_q.as_matrix(), right_pole)
         if not (left_ok and right_ok):
             reach_failures.append(round(float(t), 3))
         for name, key in [('l_thigh', 'thigh'), ('l_knee', 'knee'), ('l_foot', 'foot'),
-                          ('r_thigh', 'thigh'), ('r_knee', 'knee'), ('r_foot', 'foot'), ('r_ball', 'ball')]:
+                          ('r_thigh', 'thigh'), ('r_knee', 'knee'), ('r_foot', 'foot')]:
             rotations[name].append(left_result[key] if name[0] == 'l' else right_result[key])
 
-        nod = ease(t, 0.55, 1.15) * (1 - ease(t, 1.72, 2.25))
+        for name, share in lean_shares.items():
+            lean = R.from_rotvec(lean_axes[name] * math.radians(share * depth))
+            rotations[name].append(lean.as_quat())
+        nod = ease(t, 0.08, 1.22) * (1 - ease(t, recovered(1.55), recovered(2.30)))
         for name, degrees in [('neck', 3.0), ('head', 5.0)]:
             delta = R.from_euler('y', degrees * nod, degrees=True)
             rotations[name].append((idle_quats[name] * delta).as_quat())
-        arms = ease(t, 0.25, 1.05) * (1 - ease(t, 1.75, 2.40))
+        arms = ease(t, 0.05, 1.22) * (1 - ease(t, recovered(1.55), recovered(2.55)))
         for side in 'lr':
-            result, arm_ok = arm_pose(side, arms)
-            if not arm_ok:
-                reach_failures.append(('arm', side, round(float(t), 3)))
-            for name in (side + '_shoulder', side + '_elbow', side + '_hand', side + '_hand_twist'):
+            result = arm_pose(side, arms)
+            for name in (side + '_elbow', side + '_hand', side + '_hand_twist'):
                 rotations[name].append(result[name])
 
-    for name in ('l_thigh', 'l_knee', 'l_foot', 'r_thigh', 'r_knee', 'r_foot', 'r_ball'):
+    for name in ('l_thigh', 'l_knee', 'l_foot', 'r_thigh', 'r_knee', 'r_foot'):
         rotations[name][0] = np.array([0., 0., 0., 1.])
         rotations[name][-1] = np.array([0., 0., 0., 1.])
     for name in ('neck', 'head'):
         rotations[name][0] = np.array(idle[name])
         rotations[name][-1] = np.array(idle[name])
-    for name in ('l_shoulder', 'l_elbow', 'l_hand', 'l_hand_twist', 'r_shoulder', 'r_elbow', 'r_hand', 'r_hand_twist'):
+    for name in ('l_elbow', 'l_hand', 'l_hand_twist', 'r_elbow', 'r_hand', 'r_hand_twist'):
         rotations[name][0] = np.array(idle[name])
         rotations[name][-1] = np.array(idle[name])
 
@@ -277,7 +331,9 @@ def build():
         if name not in rotations:
             tracks[name] = [{'t': 0, 'q': q}]
     for name, values in rotations.items():
-        tolerance = 0.25 if name.startswith(('l_', 'r_')) and ('thigh' in name or 'knee' in name or 'foot' in name or 'ball' in name) else 0.35
+        fine = ((name.startswith(('l_', 'r_')) and ('thigh' in name or 'knee' in name or 'foot' in name or 'ball' in name))
+                or name in lean_shares)
+        tolerance = 0.05 if fine else 0.35
         tracks[name] = simplify(times, values, tolerance=tolerance)
     translations = {'boss': simplify_positions(times, shifts)}
     action = {

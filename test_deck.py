@@ -167,8 +167,20 @@ class RuntimeTests(unittest.TestCase):
                        "aim.aiming=true","aim.avatar=5","me.life='dead'","me.is_local=false",
                        "units={avatar,avatar}","focus=false","missing=true","alive=false",
                        "HD2Data.players=function()return {me,{is_local=false,position=me.position}} end",
-                       "mission=false;members[2]={}","mission=false;units={avatar,other}"):
+                       "mission=false;members[2]={};me.position=nil","mission=false;units={avatar,other}"):
             self.simulate("start();"+reason+";press('f7');step(15)","")
+
+    def test_session_gaps(self):
+        self.simulate("start();age=.3;press('f7');step(21);age=0;step();assert(layer==first);age=.4;step(4);age=0;step();press('f9')","1,stop")
+        self.simulate("start();age=.3;press('f7');press('f9');age=0;step()","")
+        self.simulate("start();age=.3;press('f7');epoch=2;age=0;step()","")
+        self.simulate("mission=false;members[2]={};start();age=.3;press('f7');step(22);age=0;step();press('f9')","1,stop")
+        self.simulate("start();aim.frozen=true;press('f7');aim.frozen=false;step()","")
+
+    def test_crew_menu(self):
+        self.simulate("mission=false;start();members[2]={};units={other,avatar};press('f8');assert(visible);press('right');press('f9')","1,stop")
+        self.simulate("mission=false;members={{is_host=true},{is_local=true}};units={other,avatar};start();press('f8');assert(visible);press('right');press('f9')","1,stop")
+        self.simulate("mission=false;members[2]={};me.position=nil;start();press('f8');assert(visible);press('right');assert(visible);press('f9');assert(not visible)","")
 
     def test_ship_and_focus(self):
         self.simulate("mission=false;start();press('f7');step(2);focus=false;step()",'1,stop')

@@ -173,29 +173,39 @@ local function locate(p)
     end
     return unit,world
 end
-local function session(D)
-    local m=D.mission()
-    if not m or not valid(m.epoch) then return end
-    if m.in_mission==true then
-        local me,age=D.player()
-        local aim=D.aim()
-        local p=me and me.position
-        if not p or not (valid(p.x) and valid(p.y) and valid(p.z)) or not valid(age) or age<0 or age>.16
-          or me.is_local~=true or me.life~='alive' or type(me.entity)~='number' or type(me.unit)~='number'
-          or not me.peer or me.slot==nil or not aim or aim.avatar~=me.entity
-          or aim.frozen~=false or aim.aiming~=false then return end
-        return table.concat({m.epoch,me.entity,me.unit,tostring(me.peer),me.slot},'/'),p
-    end
-    if m.in_mission==false and D.lobby then
-        local lobby=D.lobby()
-        local members=lobby and lobby.members
-        if lobby and lobby.props and lobby.props.phase=='ship' and members and #members==1
-          and members[1].is_local==true and members[1].is_host==true then
-            local aim=D.aim and D.aim()
-            if aim and (aim.frozen or aim.aiming) then return end
-            return 'ship/'..m.epoch,nil
+local function session(D,m)
+    if not m or not valid(m.epoch) then return nil,nil,'等待场景数据' end
+    local aim=D.aim and D.aim()
+    if aim and aim.frozen then return nil,nil,'输入已冻结',true end
+    if aim and aim.aiming then return nil,nil,'请先结束瞄准',true end
+    if m.in_mission==false then
+        local lobby=D.lobby and D.lobby()
+        if not (lobby and lobby.props and lobby.props.phase=='ship' and lobby.members) then
+            return nil,nil,'等待舰桥数据'
         end
+        local count,owner=0,nil
+        for _,member in pairs(lobby.members) do
+            count=count+1
+            if member.is_local then owner=member end
+        end
+        if not owner then return nil,nil,'等待本机成员信息' end
+        if count==1 and owner.is_host then return 'ship/'..m.epoch,nil end
+    elseif m.in_mission~=true then return nil,nil,'等待场景切换' end
+    local me,age=D.player()
+    if not me then return nil,nil,'等待本机玩家数据' end
+    if me.is_local~=true then return nil,nil,'等待本机身份确认' end
+    if m.in_mission and me.life~='alive' then return nil,nil,'角色尚未存活',true end
+    if not valid(age) or age<0 or age>.16 then return nil,nil,'等待玩家数据刷新' end
+    local p=me.position
+    if not p or not (valid(p.x) and valid(p.y) and valid(p.z)) then
+        return nil,nil,'等待本机位置更新'
     end
+    if not m.in_mission then return 'crew/'..m.epoch..'/'..tostring(me.unit),p end
+    if type(me.entity)~='number' or type(me.unit)~='number' or not me.peer or me.slot==nil then
+        return nil,nil,'等待角色身份更新'
+    end
+    if not aim or aim.avatar~=me.entity then return nil,nil,'等待视角同步' end
+    return table.concat({m.epoch,me.entity,me.unit,tostring(me.peer),me.slot},'/'),p
 end
 local function play(index,id)
     if active then stop() end
@@ -256,9 +266,6 @@ local function tick(dt)
         clear(true);log('waiting for build '..DECK.build);return
     end
     if engine.Window and engine.Window.has_focus and not engine.Window.has_focus() then clear(true);return end
-    local id,p=session(D)
-    if not id then clear(true);return end
-    if actor and actor.id~=id then clear(false) end
     if not indices then bind() end
     local replay,toggle,cancel=rising('f7'),rising('f8'),rising('f9')
     local up,down,right=rising('up'),rising('down'),rising('right')
@@ -266,14 +273,52 @@ local function tick(dt)
         request=nil
         stop()
         menu,notice=false,nil
-    elseif toggle then
+        return
+    end
+    local choice
+    if toggle then
         menu=not menu
         notice=nil
-    elseif replay then play(last,id)
+    elseif replay then choice=last
     elseif menu then
         if up then selected=(selected-2)%count+1
         elseif down then selected=selected%count+1
-        elseif right then play(selected,id) end
+        elseif right then choice=selected end
+    end
+    if not (choice or active or request) then return end
+    local got,m=pcall(D.mission)
+    if not got then m=nil end
+    local scope=m and valid(m.epoch) and m.in_mission~=nil and (m.epoch..'/'..tostring(m.in_mission))
+    local ok,id,p,reason,blocked=pcall(session,D,m)
+    if not ok then log('session / '..tostring(id));id=nil;reason='等待数据接口恢复' end
+    if blocked then
+        if active then stop() end
+        actor,request=nil,nil
+        if choice then notify(reason) end
+        return
+    end
+    if choice then play(choice,id) end
+    if request and scope then
+        if request.scope and request.scope~=scope then request=nil;return end
+        request.scope=scope
+    end
+    if not id then
+        if active then
+            active.gap=active.gap or now
+            if now>=active.finish or now-active.gap>=.5 then stop() end
+        elseif request then
+            if request.reason~=reason then log('waiting / '..reason) end
+            request.reason=reason
+            if now>=request.deadline then request=nil;notify(reason)
+            else notice,ttl=reason..' · F9 取消',now+.2 end
+        end
+        return
+    end
+    if active then active.gap=nil end
+    if actor and actor.id~=id then actor,active,request=nil,nil,nil;return end
+    if request then
+        request.id=request.id or id
+        notice=nil
     end
     poll(id,p)
 end

@@ -1,4 +1,4 @@
-# EmoteDeck · Release 1 | Windows x64
+# EmoteDeck · Release 2 | Windows x64
 
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
@@ -13,7 +13,7 @@
 1. 解压外层发布包。在 **Mods** 目录选一个 ZIP 原样导入 Arsenal。文件名带 **SkyHop-Flow** 的版本包含 SkyHop 和九个表情，另一个只提供表情。外层发布包包含编辑器，请将它与游戏模组 ZIP 区分开。
 2. 准备 [HD2 Arsenal]([ARSENAL_URL]) 和 [MDL3 + HD2 Data Hub]([MDL3_HUB_URL])，两项另行安装。退出游戏，停用旧版 EmoteDeck、独立 SkyHop 以及其他替换角色动画图的包。同一配置只启用一个动作包。
 3. 在 Arsenal 按 **所选动作包 → HD2 Data Hub → MDL3** 顺序部署。若后两项在同一安装包中，请同时勾选。通过 Steam 启动游戏，按 Esc，在 MDL3 菜单确认 EmoteDeck 和 Hub 已启用。
-4. 进入任务，角色落地后按 **F8 → ↑ / ↓ 选择 → 右方向键播放**。也可在单人舰桥尝试，需本机为房主且能唯一识别角色。联机队友视角尚待验证。
+4. 进入任务，角色落地后按 **F8 → ↑ / ↓ 选择 → 右方向键播放**。多人舰桥中房主和客机均可打开菜单，播放需要 Hub 提供本机位置并匹配到唯一角色。联机队友视角尚待验证。
 
 | 按键 | 功能 |
 | --- | --- |
@@ -45,7 +45,7 @@
 1. Extract the outer release archive. Import **one unopened ZIP from Mods** into [HD2 Arsenal]([ARSENAL_URL]). Choose **SkyHop-Flow** for SkyHop plus nine emotes, or the plain EmoteDeck ZIP for emotes alone.
 2. Install [MDL3 and HD2 Data Hub]([MDL3_HUB_URL]) separately. Close the game. Disable prior EmoteDeck releases, standalone SkyHop and other mods replacing the avatar animation graph.
 3. Deploy in this order **selected animation pack → HD2 Data Hub → MDL3**. Enable both components if the loader includes the Hub. Launch through Steam. Press Esc and check that EmoteDeck and the Hub are enabled in MDL3.
-4. After landing in a mission, press **F8**, select with **↑ / ↓**, then press **→**. Solo ship playback requires a local host and one identifiable avatar. Visibility to teammates remains unverified.
+4. After landing in a mission, press **F8**, select with **↑ / ↓**, then press **→**. Hosts and guests can open the menu aboard a shared ship. Playback requires a fresh local position from the Hub and a unique avatar match. Visibility to teammates remains unverified.
 
 | Key | Action |
 | --- | --- |

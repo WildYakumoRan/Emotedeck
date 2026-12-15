@@ -1,6 +1,6 @@
 from pathlib import Path
 import shutil,sys
-r=Path('release/EmoteDeck-R1')
+r=Path('release/EmoteDeck-R2')
 def cp(src,dst):
  src=Path(src); dst=r/dst
  dst.parent.mkdir(exist_ok=True,parents=True)
