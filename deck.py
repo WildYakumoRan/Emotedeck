@@ -42,6 +42,8 @@ def default_project():
     if take:
         take.update(slot=0,binding='')
         actions.append(take)
+    for action in actions:
+        action.setdefault('ground',True)
     return lab.validate(dict(format='skyhop-motion-project',version=1,rigSignature=lab.SIGNATURE,
                        name='EmoteDeck · 表情工作台',bones=lab.rest_bones(),channelNames=lab.NAMES,
                        actions=actions,notes='表情按槽位 1–9 导出。每个表情独立选择全身或仅上身。'))
@@ -119,7 +121,8 @@ def clip(action,rig):
     assert parsed[0][1:]==parsed[1][1:]
     for header,poses,keys in parsed:
         assert abs(struct.unpack_from('<f',header,8)[0]-action['duration'])<1e-5
-        assert len(keys)==90 and all(b!=rig.slot and c==3 for b,c in keys)
+        assert all(b!=rig.slot and c in (2,3) for b,c in keys)
+        assert sum(c==3 for _,c in keys)==90
         assert all(v[-1][0]==round(action['duration']*1000) for v in keys.values())
     return data
 
@@ -129,7 +132,10 @@ def package(combined=False):
 
 
 def compile_project(project,dest,combined=False,*,inputs=None,clips=None,sky_project=None):
-    project=lab.validate(copy.deepcopy(project))
+    project=copy.deepcopy(project)
+    for action in project.get('actions',[]):
+        action.setdefault('ground',True)
+    project=lab.validate(project)
     selected=bound(project)
     portable=(ROOT/'portable.py').exists()
     if portable:

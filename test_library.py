@@ -7,7 +7,7 @@ class Loadout(unittest.TestCase):
     def test_library(self):
         p=deck.default_project()
         original=deck.bound(p)
-        self.assertEqual([a['name'] for a in original],['挥手','鼓掌','比心','耸肩','欢呼','鞠躬','捂脸','招手','展臂舞'])
+        self.assertEqual([a['name'] for a in original],['挥手','鼓掌','比心','耸肩','欢呼','屈膝礼','捂脸','招手','展臂舞'])
         edit=copy.deepcopy(original[0])
         original[0]['slot']=0
         edit.update(id='edit',name='热情挥手')
@@ -16,7 +16,7 @@ class Loadout(unittest.TestCase):
         original[1]['slot'],original[2]['slot']=3,2
         p=studio.prepare(json.loads(deck.encoded(p)))
         self.assertGreater(len(p['actions']),9)
-        expected=['热情挥手','比心','鼓掌','耸肩','欢呼','鞠躬','捂脸','招手','展臂舞']
+        expected=['热情挥手','比心','鼓掌','耸肩','欢呼','屈膝礼','捂脸','招手','展臂舞']
         with tempfile.TemporaryDirectory() as tmp:
             dest=Path(tmp)/'test.zip'
             report=deck.compile_project(p,dest,combined=True)

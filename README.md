@@ -2,7 +2,7 @@
 
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
-作者 / Author **野生八云蓝/WildYakumoRan** · [原始发布页 / Original release](https://github.com/WildYakumoRan/Emotedeck/) 
+作者 / Author **[AUTHOR_NAME]** · [原始发布页 / Original release]([ORIGINAL_RELEASE_URL]) · [问题反馈 / Support]([SUPPORT_URL])
 
 [中文](#中文) · [English](#english) · [动捕来源 / Motion capture credits](#credits)
 
@@ -30,13 +30,13 @@
 1. 将整个发布包解压到可写目录，双击 **Start-EmoteDeck.cmd**。运行时、三维预览和动捕模型已内置，无需安装 Python。保留命令窗口，浏览器未自动打开时访问 [本地编辑器](http://127.0.0.1:18779/emotes.html)。右上角 Language 可切换语言。保存后关闭命令窗口即退出服务。
 2. **分配九格**。点击九宫格，使用“从动作库选择”替换，或选备选动作后指定右侧“表情槽位”。已携带动作之间可以换位。每次打包固定带九个，备选动作留在工程中。“恢复默认分配”可找回原九格。
 3. **编辑动作**。新建或复制动作，右侧重命名，设置 0.4–30 秒，选择“全身”控制上下身，或“仅上身”保留步态。游戏菜单显示名称前 10 个可打印字符。
-4. **关键帧**。暂停并拖动时间轴，左键选关节，开启“自动关键帧”，拖动旋转环或输入局部旋转。也可点“◆ 添加关键帧”。切到下一时刻调整姿态，播放检查过渡。选已有帧，填秒数后点“移动到该秒”，或删除当前帧。关闭自动关键帧可整段调整。Ctrl+Z 撤销，Ctrl+Shift+Z 重做。
+4. **关键帧**。暂停并拖动时间轴，左键选关节，开启“自动关键帧”，拖动旋转环或输入局部旋转。也可点“◆ 添加关键帧”。切到下一时刻调整姿态，播放检查过渡。选已有帧，填秒数后点“移动到该秒”，或删除当前帧。关闭自动关键帧可整段调整。Ctrl+Z 撤销，Ctrl+Shift+Z 重做。每个关节另有局部平移轨道：切到“平移轨道”后拖动箭头或输入米数。“整体平移”用世界坐标移动全部骨骼，可在时间轴上打关键帧，并在贴地之后叠加。勾选“脚底贴地（硬约束）”时，预览和导出会自动调整躯干高度，使最低脚底贴住初始地面且不会穿地；该约束可按动作关闭。
 5. **单目动捕**。导入 MP4、MOV、WebM 或 AVI（最多 384 MiB），或授权摄像头录制。建议固定机位、单人全身入镜，从 20 Hz 开始。选取最长 30 秒，点“提取动作”，预览后“添加到时间轴”，修正肩肘、膝脚和遮挡处，指定槽位。视频在本机解码，导出包只带动画和工程数据。手指、面部、脚底锁定和真实位移需另行处理。
 6. **保存和部署**。保存工程，备份 app/EmoteDeck/projects 整个目录以保留导入源文件。导出菜单可保存工程 JSON、GLB、单段 .animation，或生成 MDL3 仅表情 / 联合动作包。联合版使用随包的 SkyHop Flow 快照。ZIP 位于 app/EmoteDeck/exports。退出游戏，在 Arsenal 替换旧动作包、重新部署并重启。公开版使用手动导入，开发工作区的联合快速部署仅适用于原机配置。
 
 ### 转载
 
-允许搬运到 **AyakaMods**。请在发布页显著注明作者 **野生八云蓝/WildYakumoRan**，提供可点击的原始发布链接`https://github.com/WildYakumoRan/Emotedeck/edit/main/README.md`，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
+允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[AUTHOR_NAME]**，提供可点击的原始发布链接 **[ORIGINAL_RELEASE_URL]**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
 
 ## English
 
@@ -62,19 +62,18 @@ Defaults in order are Wave, Clap, Heart, Shrug, Cheer, Curtsy, Facepalm, Beckon 
 1. Extract everything to a writable folder. Double-click **Start-EmoteDeck.cmd**. The runtime, 3D viewer and pose model are bundled. No separate Python installation is required. Keep the console open. If needed, open the [local editor](http://127.0.0.1:18779/emotes.html) manually. Select English under Language. Save before closing the console to stop the server.
 2. **Loadout**. Click a grid slot and pick a replacement from the library, or select a spare action and assign its slot in the inspector. Swap equipped actions or restore the default loadout. Fill all nine slots. Spare actions remain in the project.
 3. **Edit**. Create or duplicate an action, rename it and set its duration to 0.4–30 seconds. Use full body for arms and legs or upper body to preserve locomotion. The menu shows the first ten printable characters.
-4. **Keyframes**. Pause, scrub to a time and select a joint. Enable automatic keyframes and drag a rotation ring or enter local angles. You can also add a key manually. Change the pose at another time and preview the interpolation. Select a key to move it to a specific second or delete it. Disable automatic keyframes to adjust the entire track. Undo with Ctrl+Z and redo with Ctrl+Shift+Z.
+4. **Keyframes**. Pause, scrub to a time and select a joint. Enable automatic keyframes and drag a rotation ring or enter local angles. You can also add a key manually. Change the pose at another time and preview the interpolation. Select a key to move it to a specific second or delete it. Disable automatic keyframes to adjust the entire track. Undo with Ctrl+Z and redo with Ctrl+Shift+Z. Each joint also has a local translation track: switch to Translation to drag the arrows or type metres. Whole translation moves every bone in world space, is keyframeable and is applied after grounding. With Ground lock (hard constraint) enabled, preview and export shift the torso so the lowest sole stays on the initial ground plane without penetrating it; it can be disabled per action.
 5. **Motion capture**. Import MP4, MOV, WebM or AVI up to 384 MiB, or grant camera access to record. Start at 20 Hz with a stationary camera and one person fully visible. Select up to 30 seconds, extract motion, preview and add it to the timeline. Correct obscured joints and assign a slot. Video is decoded locally. The mod carries animation and project data. Finger motion, facial expressions, foot locking and root translation require separate work.
 6. **Save and deploy**. Back up app/EmoteDeck/projects including imported sources. Export project JSON, GLB, a single .animation, or an emote-only or combined MDL3 ZIP. The combined option uses the bundled SkyHop Flow snapshot. Find ZIPs in app/EmoteDeck/exports. Close the game, replace the old pack in Arsenal, deploy and restart. The portable edition uses manual import. The development workspace also supports quick deployment with its original machine profile.
 
 ### Redistribution
 
-Reposting on **AyakaMods** is permitted with prominent author credit **WildYakumoRan** and a clickable link to **https://github.com/WildYakumoRan/Emotedeck**. Keep this README, motion capture credits and third-party notices. Identify the editor and changes for modified releases.
+Reposting on **AyakaMods** is permitted with prominent author credit **[AUTHOR_NAME]** and a clickable link to **[ORIGINAL_RELEASE_URL]**. Keep this README, motion capture credits and third-party notices. Identify the editor and changes for modified releases.
 
 <a id="credits"></a>
 ## 动捕来源与技术署名 / Motion capture credits
 
 - **[SkyHop Motion Lab]([SKYHOP_SOURCE_URL]) — [SKYHOP_AUTHOR]**。EmoteDeck 复用其动作编辑器、骨架重定向和单目动捕流程。EmoteDeck adapts its editor, rig retargeting and single-camera capture pipeline.
-- SkyHop还没做好呢，等MDL更新，别急，所以链接当然是个棍母
 - **Google MediaPipe 0.10.35** · [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python) · [BlazePose, Bazarevsky et al.](https://arxiv.org/abs/2006.10204) · [Full model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task). 单人 33 点姿态估计，使用随包的 pose_landmarker_full.task。The bundled model estimates 33 body landmarks for one person.
 - [HybrIK, Li et al.](https://arxiv.org/abs/2011.14672) 提供方向与扭转分离的思路，SkyHop 使用几何约束求关节旋转。HybrIK inspired the swing–twist decomposition. SkyHop solves rotations with geometric constraints.
 - [One Euro Filter, Casiez, Roussel & Vogel](https://gery.casiez.net/1euro/) 提供自适应平滑方法。The capture pipeline adapts this speed-sensitive filter to smooth motion.

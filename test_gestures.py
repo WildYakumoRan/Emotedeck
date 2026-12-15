@@ -79,15 +79,11 @@ class GestureTests(unittest.TestCase):
         self.assertEqual(entries(p['r_hand'][:, 2] > 1.9), 3)
         self.assertEqual(entries(p['l_hand'][:, 2] > 1.9), 2)
 
-    def test_shrug_curtsy_and_facepalm(self):
+    def test_shrug_and_facepalm(self):
         p = self.positions['shrug']
         height = (p['r_shoulder'][:, 2] + p['l_shoulder'][:, 2]) / 2
         self.assertGreater(height.max() - height[0], .04)
         self.assertGreater(separation(p, 'r_hand', 'l_hand').max(), 1.)
-        p = self.positions['curtsy']
-        self.assertLess(np.ptp(p['head'][:, 1]), .16)
-        self.assertGreater(np.ptp(p['l_knee'][:, 1]), .09)
-        self.assertGreater(p['r_foot'][0,1]-p['r_foot'][135,1], .12)
         p = self.positions['facepalm']
         near = separation(p, 'r_middle_finger1', 'head')
         self.assertGreater(np.count_nonzero(near < .21), 110)

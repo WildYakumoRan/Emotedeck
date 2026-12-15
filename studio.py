@@ -35,6 +35,7 @@ def prepare(project):
     seen = set()
     for action in project['actions']:
         action['binding'] = ''
+        action.setdefault('ground', True)
         action.setdefault('body','upper' if action.get('capture',{}).get('mode')=='upper' else 'full')
         slot = action.setdefault('slot', 0)
         if type(slot) is not int or not 0 <= slot <= SLOTS or slot in seen:
@@ -118,10 +119,12 @@ class Handler(lab.Handler):
                 key='custom_'+hashlib.sha256(raw).hexdigest()[:16]
                 label=parse_qs(urlsplit(self.path).query).get('name',['导入动作'])[0]
                 frames=[[round(i*duration/60,6),[q.tolist() for q in clip.rotations(i*duration/60)]] for i in range(61)]
+                position_frames=[[round(i*duration/60,6),[p.tolist() for p in clip.positions(i*duration/60)]] for i in range(61)]
                 with lab.LOCK:
                     (lab.BASE/(key+'.animation')).write_bytes(raw)
                 return self.json(dict(ok=True,action=dict(id=uuid.uuid4().hex,name=label[:100],source=key,
-                    binding='',slot=0,body='full',duration=duration,sourceStart=0.,sourceRate=1.,tracks={},frames=frames)))
+                    binding='',slot=0,body='full',duration=duration,sourceStart=0.,sourceRate=1.,tracks={},frames=frames,
+                    positionFrames=position_frames, ground=True)))
             if size<=0:raise ValueError('请求缺少工程数据')
             if size>256*1024**2:raise ValueError('工程超过 256 MiB，请移出部分备选动作')
             with lab.LOCK:

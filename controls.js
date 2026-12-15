@@ -59,7 +59,7 @@ $('pick').onchange=()=>{
  if(a.slot===slot){actionId=a.id;time=0;playing=false;refreshUI();selectBone(selected)}
  else fillPicker();
 };
-function jointKeys(){return current().tracks[selected]||[]}
+function jointKeys(){return trackKeys(current(),selected)}
 function keyIndex(){return jointKeys().findIndex(k=>Math.abs(k.t-time)<=.000051)}
 function markKey(){
  const i=keyIndex(),keys=jointKeys();
