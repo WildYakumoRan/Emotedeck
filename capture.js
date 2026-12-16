@@ -8,9 +8,9 @@ export function setupCapture(session,begin,accept) {
   const panel=document.createElement('dialog');
   panel.id='take';
   panel.innerHTML='<header><div><small>MOTION LAB　 /　 CAPTURE</small><h2>单目动捕</h2></div><button id="takeClose" aria-label="关闭">×</button></header>'+
-  '<div class="takeBody"><div><div class="takeMedia"><video id="clip" muted playsinline preload="metadata"></video><canvas id="overlay"></canvas><div id="takeEmpty"><strong>导入手机视频或使用摄像头</strong><p>单人入镜，保持手脚可见。建议固定机位，光线均匀。</p></div></div>'+
+  '<div class="takeBody"><div><div class="takeMedia" id="takeMedia"><video id="clip" muted playsinline preload="metadata"></video><canvas id="overlay"></canvas><div id="takeEmpty"><strong>导入手机视频或使用摄像头</strong><p>单人入镜，保持手脚可见。建议固定机位，光线均匀。</p></div></div>'+
   '<div class="takeBar"><button id="clipPlay">▶</button><input type="range" min="0" max="30" value="0" step=".001" id="takeTime" aria-label="视频时间"><output id="takeAt">0.00 s</output></div>'+
-  '<div class="takeBtns"><label class="filebutton">选择视频<input type="file" id="takeFile" accept="video/*,.mov,.mkv"></label><button id="takeCamera">摄像头录制</button><button id="takeStop" hidden>结束录制</button></div>'+
+  '<div class="takeBtns"><label class="filebutton">选择视频<input type="file" id="takeFile" accept="video/*,.mov,.mkv"></label><button id="takeCamera">摄像头录制</button><button id="takeStop" hidden>结束录制</button><button id="takeOnly" type="button" aria-pressed="false" disabled>仅显示骨架</button></div>'+
   '<p class="note">本机 CPU 处理。视频只用于提取关节，工程仅保存动作数据。</p></div>'+
   '<div class="takeControls"><label>动作名称<input id="takeName" maxlength="64" value="Take 01"></label>'+
   '<div class="takePair"><label>起点 / 秒<input id="takeStart" type="number" min="0" max="600" value="0" step=".05"></label><label>时长 / 秒<input id="takeLength" type="number" min=".2" max="30" value="6" step=".05"></label></div>'+
@@ -20,12 +20,19 @@ export function setupCapture(session,begin,accept) {
   '<div id="takeMsg" role="status"></div><button id="takeRun" disabled>提取动作</button><button class="accent" id="takeAdd" disabled>添加到时间轴</button></div></div>';
   document.body.append(panel);
   const video=$('clip'),canvas=$('overlay'),ctx=canvas.getContext('2d'),msg=$('takeMsg');
-  let url,track,recorder,stream,timer,busy=false,blob,serial=0,load=0;
+  let url,track,recorder,stream,timer,busy=false,blob,serial=0,load=0,skeletonOnly=false;
   const pairs=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[0,7],[0,8]];
   const say=(t,error=false)=>{msg.textContent=t;msg.classList.toggle('error',error)};
   const flag=id=>$(id).checked?'1':'0';
+  function setSkeletonOnly(on){
+    skeletonOnly=!!on;
+    video.style.visibility=skeletonOnly?'hidden':'';
+    $('takeOnly').classList.toggle('active',skeletonOnly);
+    $('takeOnly').setAttribute('aria-pressed',String(skeletonOnly));
+  }
   function invalidate(){
-    track=null;$('takeAdd').disabled=true;ctx.clearRect(0,0,canvas.width,canvas.height);
+    track=null;$('takeAdd').disabled=true;$('takeOnly').disabled=true;setSkeletonOnly(false);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
     if(blob&&!busy)say('视频就绪，可提取最多 30 秒');
   }
   function showFrame(){
@@ -54,6 +61,7 @@ export function setupCapture(session,begin,accept) {
   video.onseeked=showFrame;
   $('clipPlay').onclick=()=>{if(blob&&video.readyState>=1)video.paused?video.play():video.pause()};
   $('takeTime').oninput=e=>{if(blob&&video.readyState>=1){video.pause();video.currentTime=Number(e.target.value)}};
+  $('takeOnly').onclick=()=>{if(track)setSkeletonOnly(!skeletonOnly)};
   function lock(on){
     busy=on;
     for(const id of ['takeFile','takeStart','takeLength','takeMode','takeFPS','takeSmooth','takeAlign','takeMirror','takeLoop','takeCamera'])$(id).disabled=on;
@@ -117,7 +125,7 @@ export function setupCapture(session,begin,accept) {
       if(!r.ok)throw Error(data.error);
       track=data;const s=data.stats;
       say(s.detected+'/'+s.sampled+' '+tr('有效帧')+' · '+s.joints+' '+tr('关节轨道')+' · '+s.keys+' '+tr('关键帧')+(s.low.length?' · '+tr('部分关节遮挡，请检查动作'):''));
-      if(video.readyState>=1)video.currentTime=s.start;showFrame();$('takeAdd').disabled=false;
+      if(video.readyState>=1)video.currentTime=s.start;showFrame();$('takeAdd').disabled=false;$('takeOnly').disabled=false;
     }catch(e){
       const detail={'No reliable body track':'全身识别不足，请调整取景或选择仅上身','Tracking gap over 0.55 s or invalid clip length':'跟踪中断过长，请缩短片段或换一个角度','Invalid sampling window':'起点需在前 600 秒内，时长为 0.2 至 30 秒','Capture busy':'上一次提取仍在进行，请稍后重试'};
       if(id===load)say(tr(detail[e.message]||e.message),true)
