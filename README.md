@@ -1,5 +1,7 @@
 # EmoteDeck · Release 2 | Windows x64
 
+- 2026.12.18: MDL Disabled/malfunctioned/fucked up. Awaiting for new interfaces/SDKs/Modders. Editor/BlazePose/Toy alive/good/YEAH!. 
+
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
 作者 / Author **WildYakumoRan/野生八云蓝** 
