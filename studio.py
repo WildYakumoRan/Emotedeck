@@ -13,8 +13,10 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
 sys.dont_write_bytecode = True
-from deck import ROOT, compile_project, default_project, lab
+from deck import sky, ROOT, compile_project, default_project, lab
 from routes import SLOTS
+
+PORTABLE = (ROOT / 'portable.py').is_file()
 
 
 def setup_storage(home):
@@ -47,9 +49,15 @@ def prepare(project):
 
 def studio_files():
     html=(ROOT/'emotes.html').read_text('utf8')
+    if not (ROOT/'arsenal.html').is_file():
+        start,anchor,rest = html.partition('<a href="/arsenal.html"')
+        if anchor:
+            html=start+rest.partition('</a>')[2]
     return {'/':html, '/emotes.html':html,
             '/emotes.js':(ROOT/'emotes.js').read_text('utf8')+'\n'+(ROOT/'controls.js').read_text('utf8'),
             '/studio.js':f'const slotCount={SLOTS};\n'+(ROOT/'studio.js').read_text('utf8'),
+            '/live_preview.js':(ROOT/'live_preview.js').read_text('utf8'),
+            '/live.js':(ROOT/'live.js').read_text('utf8'),
             '/capture.js':(ROOT/'capture.js').read_text('utf8')}
 
 
@@ -60,6 +68,12 @@ class Handler(lab.Handler):
         path = unquote(urlsplit(self.path).path)
         if path == '/api/session':
             return self.json({'token': lab.TOKEN, 'studio': 'EmoteDeck'})
+        if not PORTABLE and path == '/api/arsenal-name':
+            try:
+                import arsenal_name
+                return self.json(arsenal_name.status())
+            except Exception as exc:
+                return self.json({'error':str(exc)},400)
         if path in ('/api/project', '/api/default'):
             saved = lab.PROJECTS / 'autosave.json'
             try:
@@ -71,7 +85,9 @@ class Handler(lab.Handler):
         if path in self.server.pages:
             body = self.server.pages[path].encode()
         else:
-            if path in ('/i18n.js', '/mocap.js', '/curves.js', '/style.css'):
+            if path == '/arsenal.html':
+                file = ROOT / 'arsenal.html'
+            elif path in ('/i18n.js', '/mocap.js', '/curves.js', '/style.css'):
                 file = lab.HERE / path[1:]
             elif path.startswith('/node_modules/three/') and path.endswith('.js'):
                 file = (lab.HERE / path[1:]).resolve()
@@ -95,10 +111,17 @@ class Handler(lab.Handler):
         self.end_headers()
         self.wfile.write(body)
 
+    def log_message(self, fmt, *args):
+        if getattr(self,'path','') != '/api/live/frame':
+            super().log_message(fmt,*args)
+
     def do_POST(self):
         if self.path in ('/api/animation', '/api/import-animation') or self.path.startswith('/api/mocap?'):
             return super().do_POST()
-        if not self.path.startswith('/api/clip?') and self.path not in ('/api/save', '/api/mdl-package', '/api/combined', '/api/quick'):
+        if PORTABLE and self.path in ('/api/quick','/api/combined','/api/arsenal-name'):
+            return self.send_error(404)
+        live = self.path in ('/api/live/start','/api/live/frame','/api/live/close')
+        if not live and not self.path.startswith('/api/clip?') and self.path not in ('/api/arsenal-name', '/api/save', '/api/mdl-package', '/api/combined', '/api/quick'):
             return self.send_error(404)
         if not self.allowed() or self.headers.get('X-Editor-Token') != lab.TOKEN:
             return self.json({'error': 'Session rejected'}, 403)
@@ -106,6 +129,15 @@ class Handler(lab.Handler):
             return self.json({'error': 'Origin rejected'}, 403)
         try:
             size = int(self.headers.get('Content-Length', '0'))
+            if live:
+                import live_pose
+                return live_pose.handle(self,size,lab.rest_bones)
+            if self.path == '/api/arsenal-name':
+                import arsenal_name
+                if not 0 < size <= 2048:
+                    return self.json({'error':'无效请求'},400)
+                req=json.loads(self.rfile.read(size))
+                return self.json(arsenal_name.apply(req['name'],req['rev'],req.get('launch') is True))
             if self.path.startswith('/api/clip?'):
                 import hashlib, struct, uuid
                 from urllib.parse import parse_qs
@@ -142,6 +174,8 @@ class Handler(lab.Handler):
                     raise ValueError('请先补齐表情槽位 ' + '、'.join(map(str, sorted(missing))))
                 combined = self.path in ('/api/combined','/api/quick')
                 name = 'EmoteDeck-Flow-' if combined else 'EmoteDeck-'
+                if PORTABLE and 'macdonald' in sky.__name__:
+                    name='EmoteDeck-MacDonaLd3-'
                 dest = lab.EXPORTS / (name + time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(4) + '.zip')
                 if self.path=='/api/quick':
                     import quick
@@ -151,7 +185,7 @@ class Handler(lab.Handler):
                     import quick
                     return self.json({'ok':True,**quick.install(dest)})
                 if not zipfile.is_zipfile(dest):
-                    raise ValueError('生成 MDL3 模组失败')
+                    raise ValueError('生成表情模组失败')
                 return self.json({'ok': True, 'path': str(dest), 'url': '/exports/' + dest.name})
         except Exception as e:
             return self.json({'error': str(e)}, 400)
@@ -159,15 +193,17 @@ class Handler(lab.Handler):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--port', type=int, default=18769)
+    parser.add_argument('--port', type=int, default=18793 if PORTABLE else 18769)
     parser.add_argument('--open', action='store_true')
+    parser.add_argument('--arsenal',action='store_true')
     args = parser.parse_args()
+    page = 'arsenal.html' if args.arsenal else 'emotes.html'
     url = f'http://127.0.0.1:{args.port}/'
     if args.open:
         try:
             with urlopen(url + 'api/session', timeout=1) as response:
                 if json.load(response).get('studio') == 'EmoteDeck':
-                    webbrowser.open(url+"emotes.html")
+                    webbrowser.open(url+page)
                     sys.exit()
         except (OSError, ValueError):
             pass
@@ -176,5 +212,5 @@ if __name__ == '__main__':
         server.pages = studio_files()
         print('EmoteDeck', url, flush=True)
         if args.open:
-            webbrowser.open(url+"emotes.html")
+            webbrowser.open(url+page)
         server.serve_forever()

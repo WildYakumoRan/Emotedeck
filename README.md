@@ -1,14 +1,18 @@
 # EmoteDeck · Release 2 | Windows x64
 
-- 2026.12.18: MDL Disabled/malfunctioned/fucked up. Awaiting for new interfaces/SDKs/Modders. Editor/BlazePose/Toy alive/good/YEAH!. 
-
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
-作者 / Author **WildYakumoRan/野生八云蓝** 
+作者 / Author **[AUTHOR_NAME]** · [原始发布页 / Original release]([ORIGINAL_RELEASE_URL]) · [问题反馈 / Support]([SUPPORT_URL])
 
 [中文](#中文) · [English](#english) · [动捕来源 / Motion capture credits](#credits)
 
 ## 中文
+
+**实时动捕**　启动编辑器，在左侧点「实时动捕」，选择全身或仅上身，再点「开启摄像头」。用 Chrome 或 Edge 授权摄像头，保持单人入镜。左侧显示检测骨架，右侧的角色实时跟随。帧率是采样目标，右上角显示实际处理帧率和单帧用时。建议从 20 fps 开始。
+
+点「开始录制」，默认倒计时 3 秒。点「结束录制」后命名并点「添加到备选库」，即可编辑关键帧。每段最长 30 秒。若丢失跟踪超过 0.55 秒，系统保留最后一个有效帧之前的动作。关闭动捕窗口会丢弃还未添加的片段。切到后台会关闭摄像头。画面只在本机内存中处理，动作工程只保存关节数据和录制参数。
+
+实时预览在编辑器内运行。要在游戏里使用，先给动作分配 1 至 9 号槽，导出模组并在 Arsenal 部署，再按 F8 选择动作。原槽位动作会留在备选库。
 
 ### 只想玩表情
 
@@ -41,6 +45,12 @@
 允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[AUTHOR_NAME]**，提供可点击的原始发布链接 **[ORIGINAL_RELEASE_URL]**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
 
 ## English
+
+**Live capture**　Click Live in the editor, choose Full body or Upper body, then Open camera. Allow camera access in Chrome or Edge. Keep one person in view. The left pane shows tracked joints and the rig follows live on the right. Start with a target of 20 fps. The top right shows measured frame rate and processing time.
+
+Click Record for a three-second countdown, then Finish. Name the take and click Add to library to edit its keyframes. Each take runs up to 30 seconds. A tracking gap longer than 0.55 seconds ends the take at the last valid frame. Closing the dialog discards an unsaved take. Hiding the tab stops the camera. Frames are processed locally in memory. Only joint data and capture settings are saved.
+
+Live preview runs inside the editor. To play a take in game, assign it to a slot from 1 to 9, export the mod, deploy in Arsenal and press F8. The previous action stays in the library.
 
 ### Install and play
 
@@ -76,7 +86,6 @@ Reposting on **AyakaMods** is permitted with prominent author credit **[AUTHOR_N
 ## 动捕来源与技术署名 / Motion capture credits
 
 - **[SkyHop Motion Lab]([SKYHOP_SOURCE_URL]) — [SKYHOP_AUTHOR]**。EmoteDeck 复用其动作编辑器、骨架重定向和单目动捕流程。EmoteDeck adapts its editor, rig retargeting and single-camera capture pipeline.
-- SkyHop目前是坏的（broken currently）, 所以别想着用了(no way for using that)，我随缘维护（will be or won't be fixed randomly）
 - **Google MediaPipe 0.10.35** · [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python) · [BlazePose, Bazarevsky et al.](https://arxiv.org/abs/2006.10204) · [Full model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task). 单人 33 点姿态估计，使用随包的 pose_landmarker_full.task。The bundled model estimates 33 body landmarks for one person.
 - [HybrIK, Li et al.](https://arxiv.org/abs/2011.14672) 提供方向与扭转分离的思路，SkyHop 使用几何约束求关节旋转。HybrIK inspired the swing–twist decomposition. SkyHop solves rotations with geometric constraints.
 - [One Euro Filter, Casiez, Roussel & Vogel](https://gery.casiez.net/1euro/) 提供自适应平滑方法。The capture pipeline adapts this speed-sensitive filter to smooth motion.

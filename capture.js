@@ -1,10 +1,12 @@
+import {setupLive} from './live.js';
 import {tr} from './i18n.js';
 
-export function setupCapture(session,begin,accept) {
+export function setupCapture(session,begin,accept,renderLive) {
   const $=id=>document.getElementById(id);
   const button=document.createElement('button');
   button.id='capture';button.innerHTML='<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="4.5" r="2.5"/><path d="M2 8l9 2 9-2M11 10v4l-5 6m5-6 5 6"/></svg><span>单目动捕</span><small>CPU</small>';
   $('captureAnchor').before(button);
+  setupLive(session,begin,accept,renderLive);
   const panel=document.createElement('dialog');
   panel.id='take';
   panel.innerHTML='<header><div><small>MOTION LAB　 /　 CAPTURE</small><h2>单目动捕</h2></div><button id="takeClose" aria-label="关闭">×</button></header>'+

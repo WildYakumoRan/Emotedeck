@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EmoteDeck · MDL3 游戏内名称</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eef3f5;background:radial-gradient(ellipse at 75% 12%,#19303d,transparent 58%),#0a1016;font:15px/1.6 "Microsoft YaHei UI",sans-serif;min-height:100vh}
+main{width:min(670px,92vw);margin:auto;padding:clamp(30px,9vh,95px) 0}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+b{letter-spacing:.13em;font:800 16px Arial;color:#ffdd54}b:before{display:inline-block;content:"";width:22px;height:15px;transform:skew(-17deg);background:repeating-linear-gradient(90deg,#ffdd54 0px 5px,transparent 5px 8px);margin-right:10px;vertical-align:-1px}
+a{color:#a5dcec;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:30px;margin:26px 0 18px;letter-spacing:.02em}
+form{border:1px solid #394957;border-top:3px solid #ffdd54;padding:clamp(18px,4vw,32px);background:#111c26;border-radius:4px}p,small,output{color:#acbdc9;font-size:14px}p{margin:9px 0 19px}label{font-weight:bold}input,button{font:inherit;border:1px solid #516475;border-radius:4px;color:inherit;background:#182833;padding:9px 17px}
+input{display:block;width:100%;font-size:18px;background:#091119;padding:12px;margin:10px 0}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.18)}:focus-visible{outline:2px solid #79d8ec;outline-offset:3px}button:disabled{opacity:.5;cursor:default}
+#reset{font-size:14px;font-weight:400;padding:0;background:none;border:none;color:#9ed9ea}#launch{background:#ffdd54;border-color:#ffdd54;color:#161c21}
+section{border-block:1px solid #354552;padding:15px 0;margin:22px 0}section .row{margin:6px 0;overflow-wrap:anywhere}em{font:inherit;color:#ffcc7c}em.on{color:#88e4bd}output{display:block;min-height:28px;margin-top:14px}output.error{color:#ffaf9a}footer{justify-content:flex-end}small{font-size:13px}#profile{color:#a6c3d5}
+</style>
+<main>
+<header><b>EMOTE DECK</b><a href="/emotes.html">九宫格动作编辑器 ↗</a></header>
+<h1>MDL3 游戏内名称</h1>
+<form id="panel">
+<div class="row"><label for="name">统一名称</label><button id="reset" type="button" disabled>使用预设</button></div>
+<input id="name" required maxlength="48" autocomplete="off" spellcheck="false" disabled>
+<small>同步写入 MDL3 中文和英文语言文件，重新启动游戏后生效。</small>
+<section>
+<div class="row"><small>ESC 页签</small><strong id="tabTitle"></strong></div>
+<div class="row"><small>加载器主标题</small><strong id="mainTitle"></strong></div>
+</section>
+<section>
+<div class="row"><small>快速配置</small><strong id="profile">正在读取…</strong></div>
+<div class="row"><span id="deck">EmoteDeck</span><em id="deckState"></em></div>
+<div class="row"><span>MDL3 + HD2 Data Hub</span><em id="loaderState"></em></div>
+</section>
+<p id="hint"></p>
+<footer><button disabled id="save">保存名称</button><button disabled id="launch">保存并打开 Arsenal ↗</button></footer>
+<output id="message" aria-live="polite"></output>
+</form>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let model,token;
+function show(text,error=false){el('message').textContent=text;el('message').className=error?'error':''}
+function busy(lock){
+ for(const id of ['name','reset','save','launch'])el(id).disabled=lock||!model||(id==='launch'&&!model.selected)
+}
+function preview(){el('tabTitle').textContent=el('mainTitle').textContent=el('name').value.trim()||'—'}
+function render(state){
+ model=state;el('name').value=state.name;preview();
+ el('profile').textContent=state.profile;el('deck').textContent=state.deck;
+ for(const [id,on] of [['deckState',state.deckEnabled],['loaderState',state.loaderEnabled]]){
+  el(id).textContent=on==null?'未知':on?'已启用':'已停用';el(id).className=on?'on':''
+ }
+ el('hint').textContent=state.loaderEnabled===false?'MDL3 和 Data Hub 当前已停用，重新启用兼容版本后才能看到游戏内标题。':'保存只更新 MDL3 的两处界面文字。';
+ if(!state.synced)show('当前标题不一致。保存后将统一使用上方名称。');
+ busy(false)
+}
+async function request(path,options){
+ const r=await fetch('/api/'+path,options),data=await r.json();
+ if(!r.ok)throw Error(data.error||'读取失败');return data
+}
+el('reset').onclick=()=>{el('name').value=model.preset;preview();show('点击保存后使用预设')};
+el('name').oninput=()=>{preview();show('')};
+el('panel').onsubmit=async e=>{
+ e.preventDefault();const launch=e.submitter===el('launch');busy(true);
+ try{
+  const data=await request('arsenal-name',{method:'POST',headers:{'Content-Type':'application/json','X-Editor-Token':token},body:JSON.stringify({name:el('name').value,rev:model.rev,launch})});
+  render(data);show(launch?'两个标题已同步，正在打开 Arsenal。':'MDL3 页签和主标题已同步。')
+ }catch(err){show(err.message,true)}finally{busy(false)}
+};
+(async()=>{try{token=(await request('session')).token;render(await request('arsenal-name'))}catch(err){show(err.message,true)}})();
+</script>
+</html>

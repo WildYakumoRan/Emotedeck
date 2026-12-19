@@ -2,7 +2,7 @@ from release_runtime import *
 import deck, tempfile,json
 sky=deck.SKY
 e=r/'app/EmoteDeck'
-for f in 'deck.py routes.py studio.py defaults.json emotes.lua emotes.html controls.js capture.js emotes.js studio.js take01-library.json README.md'.split():cp(f,'app/EmoteDeck/'+f)
+for f in 'deck.py routes.py studio.py defaults.json emotes.lua emotes.html controls.js capture.js live.js live_preview.js live_pose.py live_worker.py emotes.js studio.js take01-library.json README.md'.split():cp(f,'app/EmoteDeck/'+f)
 for f in '''build.py build_mdl3.py build_animation_rebase.py build_engine_port.py native_assets.py native_motion.py mdl_graph.py mdl_clip_time.py tuning.py motion_curves.py retarget_clips.py VERSION settings.json effect_catalog.json tests/fixtures/avatar-rig.json vendor/HD2Runtime/scripts/hd2_game_data.py editor/server.py editor/capture_worker.py editor/mocap.py editor/i18n.js editor/curves.js editor/style.css editor/mocap.js editor/base_assets/levitation.animation dependencies/mocap'''.split():cp(sky/f,'app/SkyHop/'+f)
 for f in 'LICENSE build/three.module.js build/three.core.js examples/jsm/controls/OrbitControls.js examples/jsm/controls/TransformControls.js examples/jsm/exporters/GLTFExporter.js examples/jsm/utils/BufferGeometryUtils.js'.split():
  path='editor/node_modules/three/'+f

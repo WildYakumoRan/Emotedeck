@@ -1,6 +1,7 @@
 import {refreshSlots,assignSlot} from './studio.js';
 import {progress,oscillator,curveDefaults} from './curves.js';
 import {tr} from './i18n.js';
+import {drawLivePose} from './live_preview.js';
 import {setupCapture} from './capture.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -76,9 +77,9 @@ function rootOffsetAt(a,t){const keys=a.rootTranslation;let result=new T.Vector3
 function oscillationQuat(a,n,t){const c=a.oscillations?.[n];if(!c)return new T.Quaternion();const axis=new T.Vector3(c.axis==='X'?1:0,c.axis==='Y'?1:0,c.axis==='Z'?1:0);return new T.Quaternion().setFromAxisAngle(axis,oscillator(t,a.duration,c));}
 function offsetAt(a,n,t,includeOsc=true){const keys=a.tracks[n];let result=new T.Quaternion();if(keys?.length){result.fromArray(keys[0].q);let found=false;for(let i=1;i<keys.length;i++)if(t<=keys[i].t){const left=keys[i-1],right=keys[i],w=progress((t-left.t)/(right.t-left.t),left.curve||a.curves?.[n]);result.fromArray(left.q).slerp(new T.Quaternion().fromArray(right.q),w);found=true;break;}if(!found&&t>=keys.at(-1).t)result.fromArray(keys.at(-1).q);}if(includeOsc)result.multiply(oscillationQuat(a,n,t));return result;}
 const referenceActions=new Map();
-function applyGrounding(){
+function applyGrounding(enabled=current()?.ground){
   groundShift.set(0,0,0);
-  if(!current()?.ground||!project.grounding)return;
+  if(!enabled||!project.grounding)return;
   const {plane,contacts}=project.grounding;
   rigGroup.updateMatrixWorld(true);
   let low=Infinity;
@@ -269,7 +270,7 @@ async function save(notify=true){
 $('save').onclick=()=>save();$('export').onclick=()=>$('exportMenu').classList.toggle('hidden');document.addEventListener('pointerdown',e=>{if(!e.target.closest('.toolbar'))$('exportMenu').classList.add('hidden');});
 function download(data,name,type='application/octet-stream'){const blob=data instanceof Blob?data:new Blob([data],{type});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 $('exportProject').onclick=()=>{download(JSON.stringify(project,null,2),'EmoteDeck.json','application/json');$('exportMenu').classList.add('hidden');};
-for(const [id,endpoint]of [['exportNative','animation'],['mdlPackage','mdl-package'],['combined','combined']])$(id).onclick=async()=>{$(id).disabled=true;toast('正在生成，请稍候…');try{const result=await post(endpoint,{action:actionId});const a=document.createElement('a');a.href=result.url;a.download='';a.click();toast('已生成：\n'+result.path);$('exportMenu').classList.add('hidden');}catch(e){toast(e.message,true);}finally{$(id).disabled=false;}};
+for(const [id,endpoint]of [['exportNative','animation'],['mdlPackage','mdl-package'],...($('combined')?[['combined','combined']]:[])])$(id).onclick=async()=>{$(id).disabled=true;toast('正在生成，请稍候…');try{const result=await post(endpoint,{action:actionId});const a=document.createElement('a');a.href=result.url;a.download='';a.click();toast('已生成：\n'+result.path);$('exportMenu').classList.add('hidden');}catch(e){toast(e.message,true);}finally{$(id).disabled=false;}};
 function exportCharacter(){
   const root=new T.Group(),rig=rigGroup.clone(true);root.add(rig);
   const bones=[];rig.traverse(node=>{if(node.isBone)bones.push(node);});
@@ -295,7 +296,7 @@ $('restore').onclick=()=>{
 };
 document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'))return;const input=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save();}if(input)return;if(e.code==='Space'){e.preventDefault();$('play').click();}if(e.key.toLowerCase()==='k')$('addKey').click();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click();}});
 new ResizeObserver(()=>{const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}).observe(view);
-let last=performance.now(),lastUI=0;function animate(now){requestAnimationFrame(animate);const dt=Math.min(.05,(now-last)/1000);last=now;if(document.hidden||$('take')?.open)return;if(project){if(playing){time+=dt*Number($('speed').value);if(time>current().duration){if($('loop').checked)time%=current().duration;else{time=current().duration;playing=false;}}if(now-lastUI>40){refreshTime();refreshSliders();lastUI=now;}}refreshPose();}orbit.update();renderer.render(scene,camera);}requestAnimationFrame(animate);
+let last=performance.now(),lastUI=0;function animate(now){requestAnimationFrame(animate);const dt=Math.min(.05,(now-last)/1000);last=now;if(document.hidden||$('take')?.open||$('live')?.open)return;if(project){if(playing){time+=dt*Number($('speed').value);if(time>current().duration){if($('loop').checked)time%=current().duration;else{time=current().duration;playing=false;}}if(now-lastUI>40){refreshTime();refreshSliders();lastUI=now;}}refreshPose();}orbit.update();renderer.render(scene,camera);}requestAnimationFrame(animate);
 
 const curveNames={linear:'线性',sine:'正弦缓入缓出',smooth:'平滑三次',smoother:'平滑五次',ease_in:'加速',ease_out:'减速',bezier:'自定义贝塞尔',wave:'正弦波形'};
 const curveWidgets={};
@@ -314,13 +315,18 @@ createCurveControls('track','trackCurveFields',c=>{if(!project)return;const key=
 $('curveScope').onchange=refreshCurveUI;
 for(const name of ['Axis','Amplitude','Frequency','Phase','Envelope'])$('osc'+name).onchange=()=>{remember();const c={axis:$('oscAxis').value,amplitude:Math.max(0,Math.min(90,Number($('oscAmplitude').value)||0)),frequency:Math.max(0,Math.min(10,Number($('oscFrequency').value)||0)),phase:Math.max(-360,Math.min(360,Number($('oscPhase').value)||0)),envelope:$('oscEnvelope').checked};current().oscillations??={};if(c.amplitude)current().oscillations[selected]=c;else delete current().oscillations[selected];changed();};
 
-setupCapture(()=>project&&token,()=>{playing=false;refreshTime()},action=>{
+function addCaptured(action){
   if(project.actions.length>=128){toast(tr('动作库已满'),true);return false}
   remember();action.slot=0;action.body=action.capture?.mode==='upper'?'upper':'full';project.actions.push(action);actionId=action.id;time=0;playing=false;
   $('autoKey').checked=true;$('search').value='';changed();refreshUI();selectBone('r_shoulder');
   $('actions').lastElementChild?.scrollIntoView({block:'nearest'});
   toast(tr('动捕已添加，自动关键帧已开启'));return true;
-});
+}
+function showLivePose(target,pose,upper){
+  drawLivePose(target,pose,upper,{project,byName,rigGroup,applyGrounding,drawBody,gizmo,ghostGroup,skeletonGroup,bodyGroup,renderer,scene});
+}
+setupCapture(()=>project&&token,()=>{playing=false;refreshTime()},addCaptured,showLivePose);
+
 try{token=(await(await fetch('/api/session')).json()).token;const initial=await (await fetch('/api/default')).json();
 for(const a of initial.actions)if(a.slot)defaults.set(a.id,a);
 project=await loadProject();mergeDefaults();actionId=(project.actions.find(a=>a.slot===1)||project.actions[0]).id;buildRig();selected='r_shoulder';refreshUI();selectBone(selected);$('saveState').textContent='已载入九宫格';}catch(e){toast('载入失败：'+tr(e.message),true);$('saveState').textContent='载入失败';console.error(e);}
