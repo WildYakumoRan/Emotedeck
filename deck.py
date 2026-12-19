@@ -104,7 +104,8 @@ def script(acts,first):
         return ''.join(ch for ch in name if ch.isprintable()).strip()[:10] or '动作'
     config=dict(version=VERSION,build=reb.BUILD,key=sky.KEY,first=first,
                 labels=[short_name(a['name']) for a in acts],
-                times=[a['duration'] for a in acts],events=routes.PLAY,stop=routes.STOP)
+                times=[a['duration'] for a in acts],events=routes.PLAY,stop=routes.STOP,
+                sync=list(routes.SYNC))
     code=('-- HD2-Addon: '+routes.OWNER+'\nlocal DECK='+sky.tuning.lua(config)+'\n'
           +(ROOT/'emotes.lua').read_text('utf-8')).encode()
     vm=LuaRuntime(register_eval=False,register_builtins=False)

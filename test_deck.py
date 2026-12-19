@@ -40,12 +40,23 @@ stingray={
       local l={};for i=1,31 do l[i]=offset end
       l[9]=layer+offset;return unpack(l)
    end,
-   has_animation_event=function(u,s)return not missing end,
+   has_animation_event=function(u,s)
+      if type(s)=='number' and no_sync then return false end
+      return not missing
+   end,
    animation_event=function(u,s)
        assert(u==avatar)
-       local name=s:match('^emotedeck_27243501_(.*)$')
-       events[#events+1]=name
-       if not ignore then layer=name=='stop' and 0 or first+tonumber(name)-1 end
+       if type(s)=='number' then
+           local n
+           for i,v in ipairs(sync_events or {})do if v==s then n=i end end
+           assert(n,'unknown sync event '..tostring(s))
+           events[#events+1]='sync'..n
+           if not ignore then layer=first+n-1 end
+       else
+           local name=s:match('^emotedeck_27243501_(.*)$')
+           events[#events+1]=name
+           if not ignore then layer=name=='stop' and 0 or first+tonumber(name)-1 end
+       end
    end
  }
 }
@@ -111,6 +122,27 @@ class PackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 deck.bound(project)
 
+    def test_native_sync_routes(self):
+        """The nine native emote events drive our states on every record."""
+        base,names,rig,checks=deck.reb.current_inputs()
+        graph,first=r.build(base,names)
+        self.assertEqual(r.event_ids(graph),sorted(r.event_ids(base)+
+            [r.graph.thin(e) for e in r.PLAY+[r.STOP,r.DONE]]))
+        records=r.records(graph)
+        self.assertEqual(len(records),first+r.SLOTS)
+        self.assertEqual(len(set(r.VICTORY_EVENTS)),26)
+        self.assertTrue(set(r.SYNC).issubset(r.event_ids(base)))
+        self.assertTrue(set(r.SYNC).isdisjoint({r.graph.thin(e) for e in r.PLAY+[r.STOP,r.DONE]}))
+        for i,event in enumerate(r.SYNC):
+            for rec in records:
+                slot=r.graph.events(rec)[event]
+                self.assertGreaterEqual(slot,0)
+                self.assertEqual(r.graph.links(rec)[slot][0],first+i)
+        for i,key in enumerate(r.PLAY):
+            for rec in records:
+                slot=r.graph.events(rec)[r.graph.thin(key)]
+                self.assertEqual(r.graph.links(rec)[slot][0],first+i)
+
 
 class RuntimeTests(unittest.TestCase):
     @classmethod
@@ -118,10 +150,10 @@ class RuntimeTests(unittest.TestCase):
         cls.packages=[]
         for mode in (False,True):
             _,body,meta,_=unpack(mode)
-            cls.packages.append((body[8:],meta['script']['first']))
+            cls.packages.append((body[8:],meta['script']['first'],meta['script']['sync']))
 
     def simulate(self,code,expected):
-        for source,first in self.packages:
+        for source,first,sync in self.packages:
             for offset in (0,1):
                 with self.subTest(first=first,offset=offset):
                     vm=LuaRuntime()
@@ -129,6 +161,7 @@ class RuntimeTests(unittest.TestCase):
                     vm.globals().mod=vm.execute(source)
                     vm.globals().offset=offset
                     vm.globals().first=first
+                    vm.globals().sync_events=vm.table(*sync)
                     vm.execute(code)
                     self.assertEqual(vm.eval("table.concat(events,',')"),expected)
 
@@ -139,7 +172,7 @@ class RuntimeTests(unittest.TestCase):
           press('f9');assert(not visible and layer==0)
           press('f8');press('down');press('right');step()
           mod.on_shutdown();assert(destroyed)
-        """,'9,stop,1,stop')
+        """,'sync9,stop,sync1,stop')
 
     def test_play_all_nine(self):
         self.simulate("""
@@ -151,16 +184,16 @@ class RuntimeTests(unittest.TestCase):
             assert(layer==first+n-1)
             layer=0;step();assert(not visible)
           end
-        """,'1,2,3,4,5,6,7,8,9')
+        """,'sync1,sync2,sync3,sync4,sync5,sync6,sync7,sync8,sync9')
 
     def test_replay_and_timeout(self):
         self.simulate("start();press('f8');press('down');press('right');step(8);press('f7',5);step(90)",
-                      '2,stop,2,stop')
+                      'sync2,stop,sync2,stop')
 
     def test_native_or_skyhop_interruption(self):
-        self.simulate("start();press('f7');step();layer=354;step();press('f9');mod.on_disable()",'1')
-        self.simulate("start();layer=381;press('f7');assert(layer==first);press('f9')",'1,stop')
-        self.simulate("start();layer=188;press('f7');step(2);layer=0;step(4)",'1')
+        self.simulate("start();press('f7');step();layer=354;step();press('f9');mod.on_disable()",'sync1')
+        self.simulate("start();layer=381;press('f7');assert(layer==first);press('f9')",'sync1,stop')
+        self.simulate("start();layer=188;press('f7');step(2);layer=0;step(4)",'sync1')
 
     def test_inactive(self):
         for reason in ("age=.2","ready=false","matched=false","aim.frozen=true",
@@ -171,45 +204,48 @@ class RuntimeTests(unittest.TestCase):
             self.simulate("start();"+reason+";press('f7');step(15)","")
 
     def test_session_gaps(self):
-        self.simulate("start();age=.3;press('f7');step(21);age=0;step();assert(layer==first);age=.4;step(4);age=0;step();press('f9')","1,stop")
+        self.simulate("start();age=.3;press('f7');step(21);age=0;step();assert(layer==first);age=.4;step(4);age=0;step();press('f9')","sync1,stop")
         self.simulate("start();age=.3;press('f7');press('f9');age=0;step()","")
         self.simulate("start();age=.3;press('f7');epoch=2;age=0;step()","")
-        self.simulate("mission=false;members[2]={};start();age=.3;press('f7');step(22);age=0;step();press('f9')","1,stop")
+        self.simulate("mission=false;members[2]={};start();age=.3;press('f7');step(22);age=0;step();press('f9')","sync1,stop")
         self.simulate("start();aim.frozen=true;press('f7');aim.frozen=false;step()","")
 
     def test_crew_menu(self):
-        self.simulate("mission=false;start();members[2]={};units={other,avatar};press('f8');assert(visible);press('right');press('f9')","1,stop")
-        self.simulate("mission=false;members={{is_host=true},{is_local=true}};units={other,avatar};start();press('f8');assert(visible);press('right');press('f9')","1,stop")
+        self.simulate("mission=false;start();members[2]={};units={other,avatar};press('f8');assert(visible);press('right');press('f9')","sync1,stop")
+        self.simulate("mission=false;members={{is_host=true},{is_local=true}};units={other,avatar};start();press('f8');assert(visible);press('right');press('f9')","sync1,stop")
         self.simulate("mission=false;members[2]={};me.position=nil;start();press('f8');assert(visible);press('right');assert(visible);press('f9');assert(not visible)","")
 
     def test_ship_and_focus(self):
-        self.simulate("mission=false;start();press('f7');step(2);focus=false;step()",'1,stop')
+        self.simulate("mission=false;start();press('f7');step(2);focus=false;step()",'sync1,stop')
         self.simulate("start();aim.frozen=true;down.f7=true;step();aim.frozen=false;step(2)","")
 
     def test_ownership_lifetime(self):
-        self.simulate("start();press('f7');step();epoch=1;step();mod.on_disable()","1")
-        self.simulate("start();press('f7');step();worlds={};mod.on_disable()","1")
-        self.simulate("start();press('f7');step();aim.aiming=true;step()","1,stop")
-        self.simulate("start();press('f7');step();me.unit=77;step();mod.on_disable()","1")
+        self.simulate("start();press('f7');step();epoch=1;step();mod.on_disable()","sync1")
+        self.simulate("start();press('f7');step();worlds={};mod.on_disable()","sync1")
+        self.simulate("start();press('f7');step();aim.aiming=true;step()","sync1,stop")
+        self.simulate("start();press('f7');step();me.unit=77;step();mod.on_disable()","sync1")
 
     def test_first_frame_and_delayed_state(self):
         self.simulate("start();units={};down.f7=true;step();press('f9');units={avatar};step(20)","")
         self.simulate("start();ignore=true;press('f7');step(2);layer=first;step();ignore=false;press('f9')",
-                      "1,stop")
-        self.simulate("start();ignore=true;press('f7');step(8);assert(visible);mod.on_disable()","1,stop")
+                      "sync1,stop")
+        self.simulate("start();ignore=true;press('f7');step(8);assert(visible);mod.on_disable()","sync1,stop")
 
     def test_force_and_duration(self):
-        self.simulate("start();units={avatar,other};layer=188;down.f7=true;step();assert(layer==first);step(50);assert(visible);step();assert(not visible);press('f9')","1,stop")
-        self.simulate("start();units={};press('f7');step(20);units={avatar};step();assert(layer==first);step(50);assert(visible);step();assert(not visible)","1,stop")
+        self.simulate("start();units={avatar,other};layer=188;down.f7=true;step();assert(layer==first);step(50);assert(visible);step();assert(not visible);press('f9')","sync1,stop")
+        self.simulate("start();units={};press('f7');step(20);units={avatar};step();assert(layer==first);step(50);assert(visible);step();assert(not visible)","sync1,stop")
         self.simulate("start();units={};press('f7');step(52);units={avatar};step()","")
-        self.simulate("start();stingray.Unit.animation_get_state=nil;layer=55;press('f7');step(10);press('f9');step(55)","1,stop")
+        self.simulate("start();stingray.Unit.animation_get_state=nil;layer=55;press('f7');step(10);press('f9');step(55)","sync1,stop")
+
+    def test_local_fallback_without_sync_event(self):
+        self.simulate("start();no_sync=true;press('f7');step();assert(layer==first);press('f9')","1,stop")
 
     def test_ctx_global_fallback(self):
         self.simulate("""
             ctx.global={HD2Data=HD2Data,stingray=stingray,MDL3=MDL3}
             HD2Data=nil;stingray=nil;MDL3=nil
             start();press('f8');press('right');step();mod.on_disable()
-        ""","1,stop")
+        ""","sync1,stop")
 
 
 if __name__=='__main__':

@@ -2,7 +2,8 @@
 
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
-作者 / Author **[野生八云蓝/WildYakumoRan]** 
+作者 / Author **[AUTHOR_NAME]** · [原始发布页 / Original release]([ORIGINAL_RELEASE_URL]) · [问题反馈 / Support]([SUPPORT_URL])
+
 [中文](#中文) · [English](#english) · [动捕来源 / Motion capture credits](#credits)
 
 ## 中文
@@ -18,7 +19,7 @@
 1. 解压外层发布包。在 **Mods** 目录选一个 ZIP 原样导入 Arsenal。文件名带 **SkyHop-Flow** 的版本包含 SkyHop 和九个表情，另一个只提供表情。外层发布包包含编辑器，请将它与游戏模组 ZIP 区分开。
 2. 准备 [HD2 Arsenal]([ARSENAL_URL]) 和 [MDL3 + HD2 Data Hub]([MDL3_HUB_URL])，两项另行安装。退出游戏，停用旧版 EmoteDeck、独立 SkyHop 以及其他替换角色动画图的包。同一配置只启用一个动作包。
 3. 在 Arsenal 按 **所选动作包 → HD2 Data Hub → MDL3** 顺序部署。若后两项在同一安装包中，请同时勾选。通过 Steam 启动游戏，按 Esc，在 MDL3 菜单确认 EmoteDeck 和 Hub 已启用。
-4. 进入任务，角色落地后按 **F8 → ↑ / ↓ 选择 → 右方向键播放**。多人舰桥中房主和客机均可打开菜单，播放需要 Hub 提供本机位置并匹配到唯一角色。联机队友视角尚待验证。
+4. 进入任务，角色落地后按 **F8 → ↑ / ↓ 选择 → 右方向键播放**。多人舰桥中房主和客机均可打开菜单，播放需要 Hub 提供本机位置并匹配到唯一角色。**联机时，每位队友都要启用同一版本的 EmoteDeck 动作包**（见下文「联机同步」）。
 
 | 按键 | 功能 |
 | --- | --- |
@@ -27,6 +28,14 @@
 | → | 直接切入选中的动作，按设定时长自动结束 |
 | F7 | 重播最近一次表情，首次使用播放第 1 格 |
 | F9 | 立即停止、取消待播放请求并关闭菜单 |
+
+### 联机同步
+
+队友能看到动作的条件：每位玩家都启用**同一版本**的 EmoteDeck（同一个构建 27243501）。不添加模型或贴图；片段和改过的动画图都在这一个包里，双方各装一份即可。
+
+F8 触发时不再直接发出模组私有事件（私有哈希不在游戏的网络动画字典里，只会本机生效）。模组改为发出游戏原生的 9 个表情事件（胜利姿势起始事件）：它们在修改后的动画图里被重定向到 EmoteDeck 的 9 个状态，所以本机照常播放；同时游戏自己的网络层会广播该事件（rpc_animation_event_broadcast），队友端解码后在对应角色副本上触发同一事件，进入同一个状态并播放同一片段。
+
+已知限制：F9、瞄准或失焦等打断只在本机立即结束，队友端的片段会播放到自然结束；没装同包的队友看不到自定义动作，只会按原版播放那个胜利姿势；游戏更新若改动网络动画事件表，需要重新适配。同房间两台机器的实际可见性仍需实机确认。
 
 默认顺序为挥手、鼓掌、比心、耸肩、欢呼、屈膝礼、捂脸、招手、展臂舞。角色仍由游戏控制位移。瞄准、冻结输入或切出窗口会中止播放。角色重叠时请稍微分开再试。游戏更新后先核对构建号。若出现“缺少表情事件”，检查动画图冲突和部署顺序，重新部署后重启游戏。排查日志可在 C:\ProgramData\MDL\Helldivers2\Logs\MDL.log 搜索 EmoteDeck。卸载时停用动作包，恢复之前的模组组合并重新部署。
 
@@ -41,7 +50,7 @@
 
 ### 转载
 
-允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[野生八云蓝]**，提供可点击的原始发布链接 **https://github.com/WildYakumoRan/Emotedeck**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
+允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[AUTHOR_NAME]**，提供可点击的原始发布链接 **[ORIGINAL_RELEASE_URL]**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
 
 ## English
 
@@ -56,7 +65,7 @@ Live preview runs inside the editor. To play a take in game, assign it to a slot
 1. Extract the outer release archive. Import **one unopened ZIP from Mods** into [HD2 Arsenal]([ARSENAL_URL]). Choose **SkyHop-Flow** for SkyHop plus nine emotes, or the plain EmoteDeck ZIP for emotes alone.
 2. Install [MDL3 and HD2 Data Hub]([MDL3_HUB_URL]) separately. Close the game. Disable prior EmoteDeck releases, standalone SkyHop and other mods replacing the avatar animation graph.
 3. Deploy in this order **selected animation pack → HD2 Data Hub → MDL3**. Enable both components if the loader includes the Hub. Launch through Steam. Press Esc and check that EmoteDeck and the Hub are enabled in MDL3.
-4. After landing in a mission, press **F8**, select with **↑ / ↓**, then press **→**. Hosts and guests can open the menu aboard a shared ship. Playback requires a fresh local position from the Hub and a unique avatar match. Visibility to teammates remains unverified.
+4. After landing in a mission, press **F8**, select with **↑ / ↓**, then press **→**. Hosts and guests can open the menu aboard a shared ship. Playback requires a fresh local position from the Hub and a unique avatar match. **For multiplayer every player must enable the same EmoteDeck version** (see Multiplayer sync below).
 
 | Key | Action |
 | --- | --- |
@@ -65,6 +74,14 @@ Live preview runs inside the editor. To play a take in game, assign it to a slot
 | → | Trigger the selected emote immediately. Playback ends at its configured duration. |
 | F7 | Replay the last emote, initially slot 1 |
 | F9 | Stop playback, cancel a pending request and close the menu |
+
+### Multiplayer sync
+
+For teammates to see an emote, every player must enable the **same version** of the EmoteDeck pack on build 27243501. No model or texture assets are added; the clips and the modified animation graph travel in that one pack, so each side just has the same animation pack.
+
+Pressing F8 no longer emits the private EmoteDeck event (its hash is not in the game's network animation dictionary, so it only ever played locally). The mod now emits nine native emote events (victory-pose start events). The modified graph routes them to the EmoteDeck states, so local playback is unchanged, and the game's own networking broadcasts the event (rpc_animation_event_broadcast); a teammate's client decodes it, fires it on its copy of the avatar and lands in the same state and clip.
+
+Known limits: F9, aiming or losing focus only stops playback locally; the teammate's copy plays the clip to its natural end. A player without the same pack does not see the custom motion and plays the vanilla victory pose instead. A game update that changes the network animation table needs a new mapping. Visibility on two PCs in one lobby still needs a live check.
 
 Defaults in order are Wave, Clap, Heart, Shrug, Cheer, Curtsy, Facepalm, Beckon and Open-arm Dance. The game controls movement. Aiming, frozen input and losing window focus end playback. Move apart if avatars overlap. Check the Steam build after game updates. For missing events, check graph conflicts and deployment order, redeploy and restart. Search C:\ProgramData\MDL\Helldivers2\Logs\MDL.log for EmoteDeck. To uninstall, disable the pack, restore your previous mod selection and redeploy.
 

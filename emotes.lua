@@ -127,11 +127,20 @@ local function layer(unit)
     return read(engine.Unit.animation_get_state(unit))
 end
 local function emit(unit,event)
-    if engine.Unit.has_animation_event(unit,event) then
-        engine.Unit.animation_event(unit,event)
-        return true
-    end
+    local ok,has=pcall(engine.Unit.has_animation_event,unit,event)
+    if ok and has then return pcall(engine.Unit.animation_event,unit,event) end
     return false
+end
+-- Prefer one of the game's own networked emote events (routes.SYNC). The
+-- modified graph routes it to the same custom state here and, because the
+-- game already broadcasts that event, on every modded teammate's copy of the
+-- avatar. If this build will not take a numeric event hash, keep the private
+-- event so local playback still works.
+local function trigger(unit,index)
+    local event=DECK.sync and DECK.sync[index]
+    if event~=nil and emit(unit,event) then return 'sync' end
+    if emit(unit,DECK.events[index]) then return 'local' end
+    return nil
 end
 local function stop()
     local owned=active
@@ -247,11 +256,12 @@ local function poll(id,p)
     end
     local index=request.index
     request=nil
-    if emit(u,DECK.events[index]) then
+    local how=trigger(u,index)
+    if how then
         actor={unit=u,world=w,id=id}
         active={index=index,start=now,finish=now+DECK.times[index]}
         last=index
-        log('requested / '..DECK.labels[index]..' / '..DECK.times[index]..'s')
+        log('requested / '..DECK.labels[index]..' / '..DECK.times[index]..'s / '..how)
     else
         notify('缺少表情事件，请检查部署')
     end
