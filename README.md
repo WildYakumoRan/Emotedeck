@@ -41,7 +41,7 @@
 
 ### 转载
 
-允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[AUTHOR_NAME]**，提供可点击的原始发布链接 **[ORIGINAL_RELEASE_URL]**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
+允许搬运到 **AyakaMods**。请在发布页显著注明作者 **[野生八云蓝]**，提供可点击的原始发布链接 **https://github.com/WildYakumoRan/Emotedeck**，保留本说明、动捕署名和第三方许可。修改版请标注修改者和改动内容。
 
 ## English
 
