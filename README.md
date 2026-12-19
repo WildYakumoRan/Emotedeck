@@ -2,8 +2,7 @@
 
 **模组 / Mod 1.2.0** · HELLDIVERS 2 Steam build **27243501** · HD2 Arsenal **0.36.2** · MDL3 **3.0.0-dev.70** · HD2 Data Hub **0.7.5**
 
-作者 / Author **[AUTHOR_NAME]** · [原始发布页 / Original release]([ORIGINAL_RELEASE_URL]) · [问题反馈 / Support]([SUPPORT_URL])
-
+作者 / Author **[野生八云蓝/WildYakumoRan]** 
 [中文](#中文) · [English](#english) · [动捕来源 / Motion capture credits](#credits)
 
 ## 中文
