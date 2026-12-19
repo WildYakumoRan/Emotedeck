@@ -1,94 +1,91 @@
-# EmoteDeck 联机同步：调查与实现
+# EmoteDeck 联机同步：实现、崩溃根因与修正（2026-12-19）
 
-适用 Steam build **27243501**、MDL3 dev.70 + HD2 Data Hub 0.7.5（当前 Arsenal 里用的是 MDL3 3.6.0-dev.1）。
+## 当前候选包
+
+- `exports/EmoteDeck-sync2-20261219-234421-c5ed6062.zip`：按当前工程导出的 **v2 联机同步包**（graph `263f10c8…`）。
+- `release/EmoteDeck-R8-Live-MacDonaLd3/`：整套 R8 发布（编辑器 + runtime + `Mods/EmoteDeck-1.2.5-MacDonaLd3.zip`，同一 graph/同步逻辑）。
+- 待做：两台机器同一房间实机验证（见文末）。
 
 ## EmoteDeck 是什么
 
-- 它不是一个独立游戏功能，而是「表情包 + 播放器」：
-  - 一个改过的 `avatar_helldiver` 动画状态机（`.patch_0` 里的 graph 资源），在 layer 8 追加了 9 个状态
-    （solo 图 380→389，带 SkyHop 的联合图 392→401），每个状态绑定一个自制的 `.animation` 片段。
-  - 一份 `emotes.lua`（MDL3 addon）：每帧轮询 F7/F8/F9/方向键和 HD2Data Hub 的玩家数据，匹配到本机角色后
-    调 `stingray.Unit.animation_event(unit, "emotedeck_27243501_N")`；F9 发 `..._stop`。
-  - 编辑器（动捕、关键帧、导出）负责生成上面两样东西。
-- 骨骼动画片段是 91 根标准 Helldiver 骨骼的局部旋转/平移轨道，没有模型、贴图、声音或额外资源类型。
+- `avatar_helldiver` 动画状态机的补丁：layer 8 追加 9 个状态（solo 380→389、联合图 392→401），每个状态绑定
+  一个 91 根标准骨骼的自制 `.animation` 片段；没有新模型/贴图/声音。
+- `emotes.lua`（MDL3 addon）：轮询 F7/F8/F9/方向键与 HD2Data Hub 数据，定位本机角色后调用
+  `stingray.Unit.animation_event(unit, <事件名>)`；F9 发 `..._stop`。
+- 编辑器（动捕、关键帧、导出）负责生成状态机补丁与片段。
 
-## 队友为什么看不到（已确认的根因）
+## 为什么原版队友看不到
 
-1. `Unit.animation_event(unit, event)` 是本地动画状态机事件，只改调用者这台机器的角色状态；
-   EmoteDeck 从来没有发过任何网络消息。
-2. 它用的 9 个事件名 `emotedeck_27243501_1..9`（以及 `stop`/`end`）只是自己造的事件哈希，
-   **不在游戏的网络动画字典里**（build 27243501 共 4,119 条，13-bit 索引）。
-   游戏在广播动画事件前要拿事件查这个字典取索引，查不到的私有事件不会上线。
-3. 就算把事件发出去，没装同一动作包的队友也没有那 9 个自定义片段和 graph 改链，无从播放。
+1. `Unit.animation_event` 只改本机该单位的动画状态机；原 EmoteDeck 没发过网络消息。
+2. 它自造的 `emotedeck_27243501_N` 事件哈希不在游戏网络动画字典里，游戏不会把它上线。
+3. 队友没有同一份自定义片段与改过的 graph。
 
-## 游戏的同步通道（静态证据）
+## v1 尝试为何在舰桥崩溃（已定位）
 
-- 网络配置（`network-4804…` 字符串表，build 27243501）中有：
-  `rpc_animation_event_broadcast`（id `0xD1FB45A4`，参数：`entity` 15-bit、`animation_event` 13-bit、`bool`），
-  以及同族的 `rpc_animation_event`、`rpc_animation_event_with_params`、`rpc_animation_event_speed/duration`、
-  `rpc_request_play_animation_event_synced` 等。
-- 对 build 27243501 的 `data/game/game.dll` 离线解密后（THEIA 页解密，产物 sha256
-  `6b4dabee…04fe2`）可以读到：
-  - `.data` 里 `0x2e74330` 起有 26 行、每行 56 字节的胜利姿势表；行 +8 是 `start_event`，
-    例如第 25 行 `0xd3cbf800`（Target Sighted）的 `start_event = 0x0942eb3a`。
-  - `0x11b117d` 是对这张表的 26 行线性查找（按类型哈希返回行号）。
-  - 当前 380 状态的原版 graph（sha256 `727e2a…2e2f01`）里，25 个 `start_event` 出现在全部 380 条
-    layer-8 记录的事件表中，各自只指向一个原版胜利姿势状态（例如 `0x0942eb3a` → 188）。
-    （第 26 个 `0x2106e2e4` 没被 graph 引用。）
-- 公开资料（Nexus 的 «Griddy - Standalone Emote for HellForge» 说明）描述的机制一致：
-  游戏用一份「native network animation dictionary」把动画事件编码成 13-bit 索引发送、对端解码回事件哈希。
+v1 把游戏原生胜利姿势的 9 个 `start_event` 重定向到自定义状态，并在 Lua 里用**数值哈希**调用
+`Unit.has_animation_event(unit, number)`。实测在舰桥一按就崩，MDL.log 停在
+`EmoteDeck / waiting / 等待舰桥数据`（下个 tick 数据有效后就会 emit），无 Lua 报错。
 
-由此得到的方案：**不要发明新事件，直接借用游戏自己的、已经在网络字典里的表情事件**。把原版 9 个胜利姿势
-`start_event` 在改过的 graph 里重定向到 EmoteDeck 的 9 个自定义状态；F8 菜单改为发这 9 个原生事件。
-发送端：游戏按原版逻辑把事件编码广播；接收端：原版解码 → 对该角色副本 `animation_event(原生事件)` →
-接收端的 EmoteDeck graph 也把那 9 个事件重定向到同一自定义状态 → 播放同一个片段。
+- 游戏崩溃转储：`%APPDATA%\Arrowhead\Helldivers2\crash_data\reports\219bb163-9442-4372-abc4-552a7aecbafa.dmp`
+  （23:24:41，本地时间）。解析结果：`0xC0000005` 读地址 `0x4`，`rip = helldivers2.exe+0x3F0A69`，`rax = 0`。
+- 解密 `helldivers2.exe`（THEIA，密钥见 kernel-research 文档，产物 sha256 `20180661…fe4`）后反汇编该处：
+  这是 `Unit.has_animation_event` 的参数解析。第 2 个参数只接受
+  `LUA_TSTRING`(tt=4，按字符串哈希)、`LUA_TLIGHTUSERDATA`(tt=2，读 `[ptr+4]`)、
+  `LUA_TUSERDATA`(tt=7，读 `[[ud]+0x28+4]`) 或特制 lightuserdata；其它类型（包括**数字**）走默认分支
+  `rax = rdi(=0)` → `mov esi, [rax+4]` → 空指针读 → 原生崩溃。`pcall` 拦不住。
+- 结论：**引擎的动画事件接口只认事件名字符串（或对应 userdata），不能传数字哈希**。v1 的崩溃不是
+  graph 重定向触发，而是数字实参在绑定层就崩了。
 
-## 代码改动
+## v2 修正：用「有名字的原生表情事件」当载体，并且只传字符串
 
-| 文件 | 改动 |
-| --- | --- |
-| `routes.py` | 新增 `VICTORY_EVENTS`（26 行 start_event）、`SYNC`（前 9 个）；`extend(old, routes, redirects)` 把记录里已有事件的 link 目标改到 `first+i`（保留原哈希与淡入时间）；`build()` 对全部 380 条原版记录和 9 条自定义记录都做重定向并逐条校验；全局事件表不变（仍是原 1422 条 + 11 条自有事件）。 |
-| `deck.py` | `script()` 的 `DECK` 配置增加 `sync = routes.SYNC`（写进 build-report 的 `script.sync`）。 |
-| `emotes.lua` | 新增 `trigger(unit,index)`：先试 `DECK.sync[index]`（数值事件哈希，`pcall` 包住 `has_animation_event`/`animation_event`），成功则日志 `... / sync`；不成功退回私有事件（日志 `... / local`，至少本机能播）。`emit` 改为 `pcall` 安全调用。 |
-| `test_deck.py` | 模拟器支持数值同步事件；期望串改为 `syncN`；新增 `test_native_sync_routes`（全部记录 9 条重定向 + 原有自制事件不变）与 `test_local_fallback_without_sync_event`。 |
-| `README.md` | 新增「联机同步 / Multiplayer sync」说明与限制。 |
-| `dist/EmoteDeck-1.2.0-27243501.zip`、`dist/EmoteDeck-SkyHop-Flow-1.2.0-27243501.zip` | 用改后代码重建（默认 9 动作）。 |
-| `exports/EmoteDeck-sync-20261219-224424-9adb5105.zip` | **用你当前工程（projects/autosave.json 的 9 个动作）导出的新包**，可直接导入 Arsenal。片段与 21:01 的旧导出逐字节相同，只换了 graph 与脚本。 |
-| `dist/EmoteDeck-Live-R7/app/EmoteDeck/{routes.py,deck.py,emotes.lua,README.md}` | 便携编辑器同步应用同一改动（MacDonaLd3 版 deck.py 的 loader/版本字段保留）。 |
+原版 `avatar.state_machine` 的全局事件表里有一批**有名字的**表情事件（名字来自
+`filediver-thinhashes.txt`，用与 graph 相同的 `thin(name)` 哈希校验），原版 layer-8 里大多被全部
+380 条记录映射到各自原版表情状态：
 
-## 已验证 / 未验证
+| 载体事件名 | 哈希 | 原版目标状态 | 原版出现记录数 |
+| --- | --- | --- | --- |
+| `emote_boom` | 0x1cdaafe9 | 58 | 380 |
+| `emote_taunt` | 0xe39468cd | 106 | 380 |
+| `emote_draw` | 0x11db7e96 | 59 | 380 |
+| `emote_stoic` | 0x479f81 | 98 | 380 |
+| `emote_pushup` | 0x1e8eced | 87 | 380 |
+| `emote_pushup_onehand` | 0xbd566282 | 88 | 380 |
+| `action_wave_01` | 0xd60f13ac | 176 | 380 |
+| `emote_march` | 0x7e9e0276 | 79 | 379（记录 82 缺） |
+| `emote_march_saber` | 0xa7d2f0b1 | 80 | 379（记录 82 缺） |
 
-已验证（离线）：
+改动（`routes.py`、`deck.py`、`emotes.lua`）：
 
-- `python -m unittest test_deck`：16 项全过（含新的重定向与回退测试）；`test_gestures`、`test_extended`、
-  `test_import`、`test_library` 通过。
-- 新导出包内：389 条 layer-8 记录对 9 条 `SYNC` 事件的目标全部等于 `first+i`；9 个自定义状态的 state 哈希与
-  clip 资源指向不变；全局事件 id 1433 条 = 原 1422 + 11 条自有事件；9 段 clip 与旧导出逐字节相同。
-- 脚本里确有 `trigger` / `DECK.sync`，build-report 的 `script.sync == routes.SYNC`。
+- `routes.SYNC_EVENT_NAMES` 为这 9 个名字（字符串），`SYNC` 为它们的 thin 哈希。
+- `routes.build()`：对这 9 个事件，把 layer-8 全部记录（以及 9 条自定义记录）里的 link 目标改到
+  `first+i`（保留原 fade、原 a/b 字段；没出现的 2 条 march 事件在记录 82 补一条 0.2 淡入的新路由）；
+  全局事件表不变；旧记录逐项校验。**没有使用任何数值事件哈希。**
+- `deck.script()` 的 `DECK.sync = routes.SYNC_EVENT_NAMES`（字符串数组）。
+- `emotes.lua`：`trigger(unit,index)` 仅当 `type(event)=='string'` 时调
+  `has_animation_event(unit, "emote_x")`，成立后 `animation_event(unit, "emote_x")`；成功日志
+  `requested / … / sync`。失败才退回私有事件（`… / local`，仅本机）。`emit` 用 `pcall` 包住。
+- 逻辑与 v1 相同：游戏自己的表情事件按名称发出 → 改过的 graph 路由到自定义状态 → 游戏网络层用其
+  原生表情同步通道把事件送到队友端 → 队友端同一 graph 路由到同一状态。
 
-**未验证（需要两台机器、同一房间）：**
+## 离线验证
 
-1. 游戏是否会因为我们从 Lua 发起的 `animation_event(数值哈希)` 而走原生广播。
-   （依据：网络字典 4119 条覆盖大量事件，Griddy 仅补字典即可编码 → 推测游戏在动画事件出口统一编码广播。）
-2. 本版本引擎是否接受数值事件哈希。已做回退：不接受时本机仍正常，日志显示 `/ local`。
-3. 接收端解码后是否确实落到改过的 graph 上（第二次实机确认）。
+- `python -m unittest test_deck`：16 项通过，含 `test_native_sync_routes`（全部 389 条 layer-8 记录对 9 个
+  载体事件都指向 `first+i`，原有自定义事件路由不变）与 `test_local_fallback_without_sync_event`。
+- v2 导出包：`script.sync` 为 9 个名字；`first=380`；9 段 clip 与 21:01 导出逐字节相同；graph
+  `263f10c8a03f46d9…`。
 
-## 怎么试
+## 仍需实机确认（两台机器同一房间）
 
-1. 退出游戏，在 Arsenal 导入 `exports/EmoteDeck-sync-20261219-224424-9adb5105.zip`，替换旧的
-   EmoteDeck 包，重新 Deploy 后启动。（队友也装**同一个** zip。）
-2. 进任务后按 F8 → 选择 → →。本机正常播放。
-3. 搜 `C:\ProgramData\MDL\Helldivers2\Logs\MDL.log` 里的 `EmoteDeck / requested`：
-   - `... / sync`：发出了原生同步事件（若队友仍看不到，问题就在广播/接收环节）。
-   - `... / local`：此版本不接受数值事件哈希，回退到了私有事件（本机可见，队友不可见）。
-4. 让队友把同一份 `MDL.log` 留存，查看是否出现收到该事件后的 `state confirmed` 之类记录（目前脚本只在
-   本机确认状态，接收端由游戏原生解码触发，脚本不打印；可用角色动作观察）。
+1. 本机按 F8 播放：日志应出现 `EmoteDeck / requested / … / sync`（若出现 `local`，说明该构建不认这些
+   名字，仍是本机版）。**v1 的数字传参崩溃路径已经消除**（`type(event)=='string'` 才调用，且只传名字）。
+2. 队友装**同一个 zip**，同一房间，看其角色是否播放同一动作；队友端由游戏原生解码触发，脚本不打印接收日志。
+3. 若 `/ sync` 但队友看不到：说明这些表情事件不是游戏自动广播的集合，需走别的通道（如网络字典/RPC），
+   目前尚未证伪或证实。
 
 ## 限制
 
-- 所有玩家必须装**同一个** EmoteDeck 动作包（片段与 graph 都在包里；事件本身不带动画数据）。
-  没装的队友只会按原版播放被借用的那个胜利姿势动画（其本地 graph 未改）。
-- F9 / 瞄准 / 失焦只在本机立即停止；队友端的片段会自然播完再退出。
-- 9 个被借用的原生胜利姿势在原版表情轮盘/结算姿势里若被触发，在装了本包的客户端上会变成对应的
-  EmoteDeck 自定义动作（这是重定向的副作用）。
-- 游戏更新若改动 `game.dll` 的胜利表 / 网络字典 / graph 状态布局，需要按新 build 重新取 start_event 并重导。
+- 所有玩家必须启用同一版本的 EmoteDeck 动作包（片段与 graph 都在包里）。
+- F9 / 瞄准 / 失焦只在本机立即停止；队友端播完为止。
+- 9 个被借用的原生表情事件在原版表情轮盘/相关动作里触发时，在装了本包的客户端上会变成对应的
+  EmoteDeck 自定义动作（重定向的副作用）。
+- 游戏更新若改动这些事件或动画图布局，需要重新取名称并重建。

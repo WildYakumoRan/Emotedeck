@@ -131,14 +131,15 @@ local function emit(unit,event)
     if ok and has then return pcall(engine.Unit.animation_event,unit,event) end
     return false
 end
--- Prefer one of the game's own networked emote events (routes.SYNC). The
--- modified graph routes it to the same custom state here and, because the
--- game already broadcasts that event, on every modded teammate's copy of the
--- avatar. If this build will not take a numeric event hash, keep the private
--- event so local playback still works.
+-- Emit one of the game's own named emote events (DECK.sync). The modified
+-- graph routes it to the same custom state here and, through the game's
+-- existing emote synchronisation, on every peer whose pack is the same.
+-- The engine's has_animation_event/animation_event take the event NAME as a
+-- string: passing a number crashes the native binding, so only strings go in.
+-- If the carrier is unavailable, fall back to the private local event.
 local function trigger(unit,index)
     local event=DECK.sync and DECK.sync[index]
-    if event~=nil and emit(unit,event) then return 'sync' end
+    if type(event)=='string' and emit(unit,event) then return 'sync' end
     if emit(unit,DECK.events[index]) then return 'local' end
     return nil
 end

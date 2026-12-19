@@ -105,7 +105,7 @@ def script(acts,first):
     config=dict(version=VERSION,build=reb.BUILD,key=sky.KEY,first=first,
                 labels=[short_name(a['name']) for a in acts],
                 times=[a['duration'] for a in acts],events=routes.PLAY,stop=routes.STOP,
-                sync=list(routes.SYNC))
+                sync=list(routes.SYNC_EVENT_NAMES))
     code=('-- HD2-Addon: '+routes.OWNER+'\nlocal DECK='+sky.tuning.lua(config)+'\n'
           +(ROOT/'emotes.lua').read_text('utf-8')).encode()
     vm=LuaRuntime(register_eval=False,register_builtins=False)
